@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<!-- Communal slide editor, page structure only: style.css sets the look, script.js builds the slides and banks -->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <!-- Stops phones showing a zoomed-out desktop layout -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Play Slides</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Canvas stays locked at the top so scrolling the bank never moves it -->
+  <header class="dock">
+    <div class="stage" id="stage">
+      <!-- Slides are added here by script.js, one per folder -->
+      <!-- Selection outline and handles sit above the slide, so they aren't cropped at its edges -->
+      <div class="overlay" id="overlay"></div>
+    </div>
+  </header>
+
+  <!-- Tabs for the open slide's bank, filled in by script.js and hidden until it is ready -->
+  <div class="tabs" id="tabs" role="tablist" hidden></div>
+
+  <!-- Sticker banks, one per slide, the only part that scrolls -->
+  <main id="banks"></main>
+
+  <!-- Clippy, above the buttons: the speech changes with the slide, hidden until script.js is ready -->
+  <div class="clippy" id="clippy" hidden>
+    <img class="clippy-icon" src="Clippy.webp" alt="Clippy" draggable="false">
+    <p class="speech"><span class="speech-text" id="speech" aria-live="polite"></span></p>
+  </div>
+
+  <!-- Locked at the bottom, stays hidden until script.js is ready so it can't be used too early -->
+  <nav class="nav" id="nav" hidden>
+    <button type="button" id="prev">Previous</button>
+    <!-- Slide title and number, aria-live makes screen readers announce the slide change -->
+    <span id="caption" aria-live="polite"></span>
+    <button type="button" id="next">Next</button>
+  </nav>
+
+  <!-- Plain script, not a module, so the page still works opened from disk -->
+  <script src="script.js"></script>
+</body>
+</html>

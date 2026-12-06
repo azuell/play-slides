@@ -1,0 +1,647 @@
+// Communal slide editor by azuell, shared and saved for everyone with playhtml
+// Drag stickers from the bank onto a slide, then move, resize, rotate or return them
+// r1.20261205
+
+(() => {
+  // Sizing
+  const BASE = 22;             // Default sticker size, % of slide width so it scales on any screen
+  const MIN_SCALE = 0.25;      // Stop stickers shrinking too small to grab
+  const SLIDE_RATIO = 16 / 9;  // Must match the slide shape in style.css so stickers can be capped to fit
+  const MIN_EDGE = 70;         // Side handles hide on stickers smaller than this (px) so neighbouring handles don't overlap
+  const ROTATE_GAP = 26;       // Rotate handle's usual distance from the sticker's top edge (px)
+  const ROTATE_MIN_GAP = 14;   // Closest it can pull in to the edge, just clear of the top side handle
+  const TOP_MARGIN = 8;        // Rotate handle's centre stays at least this far (px) from the top of the screen while there is room
+
+  // Timing and thresholds
+  const WRITE_MS = 60;         // Others see a drag live without flooding the network
+  const HOLD_MS = 90;          // Short pause on touch so a swipe scrolls the bank instead of picking up
+  const HOLD_SLOP = 8;         // Finger wobble still counts as a hold, more counts as a swipe
+  const LONG_PRESS_MS = 600;   // Long enough that a stray touch can't take a sticker off the slide
+
+  // To add images, put the file in its slide's folder under stickers/ and add its name to files
+  // files is either a plain list, or { "Tab name": [files], ... } to split the bank into tabs, a plain list gets one tab named after the title
+  // Moving a file between tabs doesn't affect saved stickers, they are saved against the folder and filename only
+  // Optional tip: what Clippy says in his speech bubble on this slide
+  // Optional icons: { "Tab name": "shapes" } shows a picture from tab-icons/ above the tab's name, available: table, picture, clip-art, shapes, smart-art, chart
+  // The title is shown at the bottom with the slide number, and can be changed without losing the slide's saved stickers
+  // Optional background: an image in the same folder, filled across the slide and cropped to fit, e.g. background: "photo.jpg"
+  // Saved per sticker: on (is it on the slide), x and y (0-1 across the slide so any screen matches),
+  // scale (size multiplier), stretch (height multiplier, only present once a side handle has been pulled), rot (degrees) and z (layer)
+  const SLIDES = {
+    "slide-1": {
+      title: "Shapes",
+      background: "background.jpg",
+      tip: "Welcome! Blah blah balh",
+      icons: { Basic: "shapes", "Arrows & lines": "smart-art", Symbols: "clip-art" },
+      files: {
+        Basic: [
+          "circle.svg", "ellipse.svg", "ring.svg", "half-circle.svg", "quarter-circle.svg", "square.svg",
+          "rounded-square.svg", "square-frame.svg", "triangle.svg", "right-triangle.svg", "diamond.svg", "kite.svg",
+          "parallelogram.svg", "trapezoid.svg", "pentagon.svg", "hexagon.svg", "octagon.svg",
+        ],
+        "Arrows & lines": ["arrow-left.svg", "arrow.svg", "chevron.svg", "bar-tall.svg", "bar-wide.svg", "wave.svg"],
+        Symbols: [
+          "star.svg", "hexagram.svg", "burst.svg", "bolt.svg", "heart.svg", "teardrop.svg",
+          "cross.svg", "x-cross.svg", "three-dots.svg",
+        ],
+      },
+    },
+    "slide-2": {
+      title: "Cats",
+      tip: "tCat slides",
+      icons: { Cats: "picture", Shapes: "shapes" },
+      files: {
+        Cats: ["Business-Cat.jpg", "Nyan2.gif", "Epic-LongBattle.jpg", "Longcat_is_loooooooooong.jpg"],
+        Shapes: ["cross.svg", "diamond.svg", "hexagon.svg"],
+      },
+    },
+    "slide-3": {
+      title: "THird",
+      tip: "Mmmmmmbg tetrissss",
+      icons: { THird: "chart" },
+      files: ["12557312.png"],
+    },
+  };
+
+  // Page elements the script controls
+  const stage = document.getElementById("stage");
+  const overlay = document.getElementById("overlay");
+  const banks = document.getElementById("banks");
+  const tabsEl = document.getElementById("tabs");
+  const clippy = document.getElementById("clippy");
+  const speech = document.getElementById("speech");
+  const nav = document.getElementById("nav");
+  const prevBtn = document.getElementById("prev");
+  const nextBtn = document.getElementById("next");
+  const caption = document.getElementById("caption");
+
+  // State
+  let slides = [];        // Each slide with its elements and live data
+  let active = 0;         // Slide this person is on, not shared so everyone browses on their own
+  let selectedId = null;  // Sticker currently outlined, only on this device
+  let drag = null;        // Values mid-drag so the sticker follows the finger before the sync catches up
+  let lastWrite = 0;      // Spaces out writes while dragging
+  let lifted = false;     // On while a bank sticker is carried so the page doesn't scroll under the finger
+
+  // Stop the page scrolling under the finger while a sticker is carried
+  window.addEventListener(
+    "touchmove",
+    (ev) => {
+      if (lifted && ev.cancelable) ev.preventDefault();
+    },
+    { passive: false }
+  );
+
+  // Stop sticker position leaving the slide
+  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
+
+  // Delete icon
+  const icon = (path) =>
+    `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+
+  // Outline and handles showing which sticker is selected, one box moved to whichever is picked
+  const selection = document.createElement("div");
+  selection.className = "selection";
+  selection.hidden = true;
+  const removeBtn = document.createElement("button");
+  removeBtn.type = "button";
+  removeBtn.className = "handle remove";
+  removeBtn.setAttribute("aria-label", "Return to bank");
+  removeBtn.innerHTML = icon(`<path d="M3 3l8 8M11 3l-8 8"/>`);
+
+  // Which way each resize handle pulls across and down: -1 is left or up, 1 is right or down, 0 leaves that direction alone
+  // No top-left handle, the remove button sits on that corner
+  const RESIZE_HANDLES = { n: [0, -1], e: [1, 0], s: [0, 1], w: [-1, 0], ne: [1, -1], se: [1, 1], sw: [-1, 1] };
+  const resizeBtns = Object.entries(RESIZE_HANDLES).map(([name, [hx, hy]]) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `handle ${name}`;
+    btn.setAttribute("aria-label", "Resize");
+    btn.addEventListener("pointerdown", (e) => startResize(e, hx, hy));
+    return btn;
+  });
+  const rotateBtn = document.createElement("button");
+  rotateBtn.type = "button";
+  rotateBtn.className = "handle rotate";
+  rotateBtn.setAttribute("aria-label", "Rotate");
+  rotateBtn.addEventListener("pointerdown", startRotate);
+  selection.append(...resizeBtns, rotateBtn, removeBtn); // Remove last so it wins where handles overlap
+  overlay.append(selection);
+
+  // Give each slide its own canvas, bank and shared data so slides don't affect each other
+  function buildSlide(folder, { title, files, background, icons = {}, tip = "Need a hand? Drag a sticker onto the slide!" }) {
+    const groups = Array.isArray(files) ? { [title]: files } : files;
+    const S = {
+      title,
+      tip,
+      icons,
+      tabNames: Object.keys(groups),
+      tab: 0, // Tab this person has open on this slide, not shared
+      stickers: Object.values(groups).flatMap((list, tab) =>
+        list.map((file) => ({
+          id: `${folder}/${file}`, // Saved against folder plus filename, so renaming a file sends it back to the bank
+          src: `stickers/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`,
+          label: file.replace(/\.[^.]+$/, ""),
+          tab,
+        }))
+      ),
+      parts: {},
+      current: { stickers: {} },
+      handle: null,
+    };
+
+    S.el = document.createElement("div");
+    S.el.className = "slide";
+    S.el.id = "slide-" + folder.replace(/[^\w-]/g, "_"); // Unique id, playhtml uses it to sync this slide
+    S.el.hidden = true;
+    if (background) {
+      S.el.style.backgroundImage = `url("stickers/${encodeURIComponent(folder)}/${encodeURIComponent(background)}")`;
+    }
+
+    // One grid of slots per tab inside the slide's bank, only the open tab's grid shows
+    S.bankEl = document.createElement("div");
+    S.bankEl.hidden = true;
+    S.grids = S.tabNames.map((name, t) => {
+      const grid = document.createElement("div");
+      grid.className = "bank";
+      grid.hidden = t !== S.tab;
+      S.bankEl.append(grid);
+      return grid;
+    });
+
+    for (const def of S.stickers) {
+      // Thumb: thumbnail copy in the bank that gets picked up
+      const slot = document.createElement("div");
+      slot.className = "slot";
+      const thumb = document.createElement("img");
+      thumb.className = "thumb";
+      thumb.src = def.src;
+      thumb.alt = def.label;
+      thumb.draggable = false;
+      thumb.addEventListener("contextmenu", (e) => e.preventDefault()); // Stops the phone's image menu popping up on a long press
+      thumb.addEventListener("pointerdown", (e) => startBankDrag(e, S, def));
+      slot.append(thumb);
+      S.grids[def.tab].append(slot);
+
+      // Piece: image copy on the slide
+      const piece = document.createElement("img");
+      piece.className = "piece";
+      piece.src = def.src;
+      piece.alt = def.label;
+      piece.draggable = false;
+      piece.addEventListener("pointerdown", (e) => startMove(e, S, def.id));
+      piece.addEventListener("load", () => render(S)); // Redraw once the real size is known so the selection box fits
+
+      S.parts[def.id] = { slot, piece };
+    }
+
+    stage.insertBefore(S.el, overlay);
+    banks.append(S.bankEl);
+    return S;
+  }
+
+  // Switch slide, clearing the selection
+  function show(index) {
+    active = clamp(index, 0, slides.length - 1);
+    selectedId = null;
+    slides.forEach((S, n) => {
+      S.el.hidden = n !== active;
+      S.bankEl.hidden = n !== active;
+    });
+    caption.textContent = `${slides[active].title} (${active + 1}/${slides.length})`;
+    speech.textContent = slides[active].tip;
+    prevBtn.disabled = active === 0;
+    nextBtn.disabled = active === slides.length - 1;
+    buildTabs(slides[active]);
+    render(slides[active]);
+  }
+
+  // Tab buttons for the slide's bank, in the order they are listed in SLIDES
+  function buildTabs(S) {
+    tabsEl.replaceChildren(
+      ...S.tabNames.map((name, t) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "tab";
+        btn.setAttribute("role", "tab");
+        if (S.icons[name]) {
+          const img = document.createElement("img");
+          img.className = "tab-icon";
+          img.src = `tab-icons/${encodeURIComponent(S.icons[name])}.svg`;
+          img.alt = ""; // The tab's name beside it already says what it is
+          img.draggable = false;
+          img.addEventListener("error", () => img.remove()); // A mistyped icon name just leaves the tab as text
+          btn.append(img);
+        }
+        const label = document.createElement("span");
+        label.textContent = name;
+        btn.append(label);
+        btn.addEventListener("click", () => {
+          showTab(S, t);
+          banks.scrollTop = 0; // New tab starts from its first sticker
+        });
+        return btn;
+      })
+    );
+    showTab(S, S.tab);
+  }
+
+  // Open one tab of a slide's bank
+  function showTab(S, index) {
+    S.tab = index;
+    S.grids.forEach((grid, t) => (grid.hidden = t !== index));
+    [...tabsEl.children].forEach((btn, t) => btn.setAttribute("aria-selected", t === index));
+  }
+
+  // Shape of the image so the selection box fits it
+  function aspectOf(piece) {
+    return piece.naturalWidth && piece.naturalHeight ? piece.naturalWidth / piece.naturalHeight : 1;
+  }
+
+  // Stop stickers growing bigger than the slide, stretch is the height multiplier
+  function maxScale(piece, stretch = 1) {
+    return Math.min(100, ((100 / SLIDE_RATIO) * aspectOf(piece)) / stretch) / BASE;
+  }
+
+  // Sticker size in screen pixels, r is the slide's rectangle
+  function sizeOf(r, rec, piece) {
+    const stretch = rec.stretch || 1;
+    const w = (BASE / 100) * Math.min(rec.scale, maxScale(piece, stretch)) * r.width;
+    return { w, h: (w / aspectOf(piece)) * stretch };
+  }
+
+  // Use the live drag values so the sticker doesn't flicker back to the last synced position
+  function recFor(S, id) {
+    return drag && drag.slide === S && drag.id === id ? drag.rec : S.current.stickers[id];
+  }
+
+  // Find the top layer so a touched or newly placed sticker can go in front
+  function topZ(S) {
+    let top = 0;
+    for (const rec of Object.values(S.current.stickers)) {
+      if (rec && rec.on && rec.z > top) top = rec.z;
+    }
+    return top;
+  }
+
+  // Position, size and turn an element to match a sticker's saved values
+  function placeAt(el, rec, piece) {
+    const stretch = rec.stretch || 1;
+    const scale = Math.min(rec.scale, maxScale(piece, stretch));
+    el.style.left = rec.x * 100 + "%";
+    el.style.top = rec.y * 100 + "%";
+    el.style.width = BASE * scale + "%";
+    const turn = `translate(-50%, -50%) rotate(${rec.rot}deg)`; // Position by the centre so rotating pivots around the middle
+    if (el === selection) {
+      // The outline gets a real height, so its line and handles stay crisp
+      el.style.height = stretch === 1 ? "" : (BASE * scale * SLIDE_RATIO * stretch) / aspectOf(piece) + "%";
+      el.style.transform = turn;
+    } else {
+      // The sticker is squashed by a transform, not given a height, because an SVG keeps its shape inside a box that changes shape
+      el.style.transform = stretch === 1 ? turn : `${turn} scale(1, ${stretch})`;
+    }
+  }
+
+  // Make the screen match the data, so changes from anyone appear the same way as your own
+  function render(S) {
+    const isActive = S === slides[active];
+
+    for (const def of S.stickers) {
+      const { slot, piece } = S.parts[def.id];
+      const rec = recFor(S, def.id);
+      const on = Boolean(rec && rec.on);
+      slot.classList.toggle("empty", on); // Fades the bank thumb copy so you can see what is in use
+      if (on) {
+        if (piece.parentNode !== S.el) S.el.append(piece);
+        placeAt(piece, rec, piece);
+        piece.style.zIndex = rec.z;
+      } else {
+        piece.remove();
+        if (isActive && selectedId === def.id) selectedId = null;
+      }
+    }
+
+    // Only the active slide has a selection box
+    if (!isActive) return;
+
+    const selRec = selectedId && recFor(S, selectedId);
+    if (selRec && selRec.on) {
+      const { piece } = S.parts[selectedId];
+      selection.hidden = false;
+      placeAt(selection, selRec, piece);
+      selection.style.aspectRatio = aspectOf(piece);
+      fitHandles(S, selRec, piece);
+    } else {
+      selection.hidden = true;
+    }
+  }
+
+  // Hide side handles that would crowd their neighbours on a small sticker
+  // Keep the rotate handle on the top edge, drawing it in closer when there isn't room above for it on screen
+  function fitHandles(S, rec, piece) {
+    const r = S.el.getBoundingClientRect();
+    const { w, h } = sizeOf(r, rec, piece);
+    selection.classList.toggle("narrow", w < MIN_EDGE);
+    selection.classList.toggle("short", h < MIN_EDGE);
+    const up = Math.cos((rec.rot * Math.PI) / 180); // How far the sticker's own "up" points up the screen
+    const edgeY = r.top + rec.y * r.height - (h / 2) * up; // Middle of the top edge, from the top of the screen
+    const room = up > 0.01 ? (edgeY - TOP_MARGIN) / up : Infinity;
+    selection.style.setProperty("--gap", clamp(room, ROTATE_MIN_GAP, ROTATE_GAP) + "px");
+  }
+
+  // Show the change instantly so it never feels laggy, then share it with everyone
+  function write(S, id, rec) {
+    const next = { ...rec };
+    S.current = { ...S.current, stickers: { ...S.current.stickers, [id]: next } };
+    S.handle.setData((draft) => {
+      draft.stickers[id] = { ...next };
+    });
+  }
+
+  // Share a drag as it happens without flooding the network, forced at the end so the final spot is saved
+  function flush(force) {
+    if (!drag || !drag.dirty) return;
+    const now = performance.now();
+    if (!force && now - lastWrite < WRITE_MS) return;
+    lastWrite = now;
+    write(drag.slide, drag.id, drag.rec);
+    drag.dirty = false;
+  }
+
+  // Keep following the finger or mouse even when it leaves the sticker, so drags don't drop
+  // Returns a function that stops following early
+  function track(startEvent, { move, end }) {
+    const pid = startEvent.pointerId;
+    const onMove = (e) => {
+      if (e.pointerId === pid) move(e);
+    };
+    const stop = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+    };
+    const finish = (e) => {
+      if (e.pointerId !== pid) return;
+      stop();
+      end(e);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    return stop;
+  }
+
+  // Take a sticker off the slide so it can be used again
+  function returnToBank(S, id) {
+    if (selectedId === id) selectedId = null;
+    write(S, id, { on: false });
+    render(S);
+  }
+
+  // Pressing a bank sticker
+  // Already on the slide: a long press takes it off, so a stray touch can't
+  // Touch: a short hold picks it up, so swiping still scrolls the bank
+  // Mouse: picks it up straight away
+  function startBankDrag(e, S, def) {
+    if (e.button > 0) return;
+    const rec = S.current.stickers[def.id];
+    if (rec && rec.on) {
+      holdThen(e, LONG_PRESS_MS, () => returnToBank(S, def.id));
+      return;
+    }
+    if (e.pointerType !== "touch") {
+      e.preventDefault();
+      liftFromBank(e, e, S, def);
+      return;
+    }
+    holdThen(e, HOLD_MS, (latest) => liftFromBank(e, latest, S, def));
+  }
+
+  // Tell a deliberate hold from a swipe or tap, only act if the pointer stays put
+  function holdThen(e, ms, action) {
+    let latest = e;
+    const cancel = () => {
+      clearTimeout(timer);
+      stop();
+    };
+    const timer = setTimeout(() => {
+      stop();
+      action(latest);
+    }, ms);
+    const stop = track(e, {
+      move: (ev) => {
+        latest = ev;
+        if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > HOLD_SLOP) cancel();
+      },
+      end: cancel,
+    });
+  }
+
+  // Let a sticker be dragged out of the bank and dropped onto the slide
+  function liftFromBank(startEvent, pos, S, def) {
+    const { slot } = S.parts[def.id];
+    const ghost = document.createElement("img");
+    ghost.className = "ghost";
+    ghost.src = def.src;
+    ghost.style.width = (S.el.getBoundingClientRect().width * BASE) / 100 + "px"; // Same size as it will land, so the drop looks the same
+    const place = (ev) => {
+      ghost.style.left = ev.clientX + "px";
+      ghost.style.top = ev.clientY + "px";
+    };
+    place(pos);
+    document.body.append(ghost);
+    slot.classList.add("lifted");
+    lifted = true;
+
+    track(startEvent, {
+      move: place,
+      end: (ev) => {
+        lifted = false;
+        ghost.remove();
+        slot.classList.remove("lifted");
+        if (ev.type !== "pointerup") return; // Cancelled, so nothing gets placed
+        const r = S.el.getBoundingClientRect();
+        const inside =
+          ev.clientX >= r.left && ev.clientX <= r.right &&
+          ev.clientY >= r.top && ev.clientY <= r.bottom;
+        const existing = S.current.stickers[def.id];
+        if (!inside || (existing && existing.on)) return; // Dropped off the slide, or someone placed it first, so leave it
+        write(S, def.id, {
+          on: true,
+          x: clamp((ev.clientX - r.left) / r.width, 0, 1),
+          y: clamp((ev.clientY - r.top) / r.height, 0, 1),
+          scale: 1,
+          rot: 0,
+          z: topZ(S) + 1, // Lands in front of the others
+        });
+        if (S === slides[active]) selectedId = def.id;
+        render(S);
+      },
+    });
+  }
+
+  // Shared by move and resize: redraw and share the sticker as the pointer moves, apply updates rec
+  function dragSticker(e, S, id, start, rec, apply) {
+    drag = { slide: S, id, rec, dirty: rec.z !== start.z };
+    render(S);
+    track(e, {
+      move: (ev) => {
+        apply(ev);
+        drag.dirty = true;
+        render(S);
+        flush(false);
+      },
+      end: () => {
+        flush(true); // Share the final spot, the throttled writes may have skipped it
+        drag = null;
+        render(S);
+      },
+    });
+  }
+
+  // Let people select, move and layer stickers on the slide: touching selects it and brings it to the front
+  function startMove(e, S, id) {
+    if (e.button > 0) return;
+    const start = S.current.stickers[id];
+    if (!start || !start.on) return;
+    e.preventDefault();
+    selectedId = id;
+
+    const r = S.el.getBoundingClientRect();
+    const front = topZ(S);
+    const rec = { ...start };
+    if (start.z < front) rec.z = front + 1;
+
+    dragSticker(e, S, id, start, rec, (ev) => {
+      rec.x = clamp(start.x + (ev.clientX - e.clientX) / r.width, 0, 1);
+      rec.y = clamp(start.y + (ev.clientY - e.clientY) / r.height, 0, 1);
+    });
+  }
+
+  // Start of a press on one of the selected sticker's handles, null if there is nothing to drag
+  function grabSelected(e) {
+    if (e.button > 0 || !selectedId) return null;
+    const S = slides[active];
+    const start = S.current.stickers[selectedId];
+    if (!start || !start.on) return null;
+    e.preventDefault();
+    return { S, id: selectedId, start, r: S.el.getBoundingClientRect() };
+  }
+
+  // Resize from a side or corner while the opposite one stays put: corners keep the sticker's shape, sides stretch it one way
+  function startResize(e, hx, hy) {
+    const grab = grabSelected(e);
+    if (!grab) return;
+    const { S, id, start, r } = grab;
+    const piece = S.parts[id].piece;
+    const stretch0 = start.stretch || 1;
+    const scale0 = Math.min(start.scale, maxScale(piece, stretch0));
+    const { w: w0, h: h0 } = sizeOf(r, start, piece);
+    const minW = (BASE / 100) * MIN_SCALE * r.width;
+    const minH = minW / aspectOf(piece);
+    const cos = Math.cos((start.rot * Math.PI) / 180);
+    const sin = Math.sin((start.rot * Math.PI) / 180);
+    const toScreen = (u, v) => [u * cos - v * sin, u * sin + v * cos]; // Across and down the sticker's own axes, turned to match the screen
+
+    const [ox, oy] = toScreen((-hx * w0) / 2, (-hy * h0) / 2);
+    const ax = r.left + start.x * r.width + ox; // The opposite side or corner, which doesn't move
+    const ay = r.top + start.y * r.height + oy;
+    const [hxPx, hyPx] = toScreen(hx * w0, hy * h0);
+    const grabX = e.clientX - (ax + hxPx); // Where on the handle it was grabbed, so the sticker doesn't jump
+    const grabY = e.clientY - (ay + hyPx);
+    const rec = { ...start };
+
+    dragSticker(e, S, id, start, rec, (ev) => {
+      const dx = ev.clientX - grabX - ax;
+      const dy = ev.clientY - grabY - ay;
+      const du = dx * cos + dy * sin; // Pointer across and down the sticker's own axes
+      const dv = dy * cos - dx * sin;
+      let w, h;
+      if (hx && hy) {
+        const s = clamp(
+          (hx * du * w0 + hy * dv * h0) / (w0 * w0 + h0 * h0), // How far along the diagonal the pointer is
+          Math.max(minW / w0, minH / h0),
+          Math.min(r.width / w0, r.height / h0)
+        );
+        w = w0 * s;
+        h = h0 * s;
+      } else {
+        w = hx ? clamp(hx * du, minW, r.width) : w0;
+        h = hy ? clamp(hy * dv, minH, r.height) : h0;
+      }
+      const grow = w / w0;
+      rec.scale = scale0 * grow;
+      if (!(hx && hy)) rec.stretch = (stretch0 * (h / h0)) / grow; // Corners keep the shape, so only sides change it
+      const [nx, ny] = toScreen((hx * w) / 2, (hy * h) / 2);
+      rec.x = clamp((ax + nx - r.left) / r.width, 0, 1);
+      rec.y = clamp((ay + ny - r.top) / r.height, 0, 1);
+    });
+  }
+
+  // Turn the sticker by circling the rotate handle around its centre
+  function startRotate(e) {
+    const grab = grabSelected(e);
+    if (!grab) return;
+    const { S, id, start, r } = grab;
+    const cx = r.left + start.x * r.width;
+    const cy = r.top + start.y * r.height;
+    const a0 = Math.atan2(e.clientY - cy, e.clientX - cx); // Where it was grabbed, so the sticker turns by the change and doesn't jump
+    const rec = { ...start };
+    dragSticker(e, S, id, start, rec, (ev) => {
+      const a = Math.atan2(ev.clientY - cy, ev.clientX - cx);
+      rec.rot = start.rot + ((a - a0) * 180) / Math.PI;
+    });
+  }
+
+  // Return the selected sticker to the bank so it can be used again
+  removeBtn.addEventListener("click", () => {
+    if (selectedId) returnToBank(slides[active], selectedId);
+  });
+
+  // Tidy away the outline and handles when you press elsewhere
+  document.addEventListener("pointerdown", (e) => {
+    if (!selectedId || e.target.closest(".piece, .selection")) return;
+    selectedId = null;
+    render(slides[active]);
+  });
+
+  // Handle sizes and the rotate handle's side depend on pixels, so refit them when the window changes shape
+  window.addEventListener("resize", () => render(slides[active]));
+
+  prevBtn.addEventListener("click", () => show(active - 1));
+  nextBtn.addEventListener("click", () => show(active + 1));
+
+  // Flash the pressed button gold, done here because show() can disable it straight away and the CSS pressed look would vanish with it
+  for (const btn of [prevBtn, nextBtn]) {
+    btn.addEventListener("click", () => {
+      btn.classList.remove("flash");
+      void btn.offsetWidth; // Reading the width makes the browser restart the animation if pressed again mid-flash
+      btn.classList.add("flash");
+    });
+    btn.addEventListener("animationend", () => btn.classList.remove("flash"));
+  }
+
+  // Turn the SLIDES list into slides with their sticker images
+  slides = Object.entries(SLIDES).map(([folder, slide]) => buildSlide(folder, slide));
+
+  // Share each slide's data so everyone sees the same stickers, saved between visits
+  // Dynamic import keeps this a plain script, so the page still works opened from disk
+  // Page only appears once sharing is ready, so early changes aren't lost
+  import("https://unpkg.com/playhtml@latest").then(({ playhtml }) => {
+    for (const S of slides) {
+      S.handle = playhtml.register(S.el, {
+        defaultData: { stickers: {} },
+        update: ({ data }) => {
+          S.current = data && data.stickers ? data : { stickers: {} };
+          render(S);
+        },
+      });
+    }
+
+    nav.hidden = false;
+    tabsEl.hidden = false;
+    clippy.hidden = false;
+    show(0);
+    playhtml.init();
+  });
+})();
