@@ -11,6 +11,12 @@
 <body>
   <!-- Canvas stays locked at the top so scrolling the bank never moves it -->
   <header class="dock">
+    <!-- Desktop only, beside the slide: freezes every slide for everyone so nothing can be selected, moved, added or removed -->
+    <button type="button" id="lock" class="desktop-only" aria-pressed="false" hidden>Lock</button>
+    <!-- Desktop only: shows the slide full screen, arrow keys change slide -->
+    <button type="button" id="present" class="desktop-only" hidden>Present</button>
+    <!-- Desktop only: puts every shape on every slide back in the bank, for everyone -->
+    <button type="button" id="reset" class="desktop-only" hidden>Reset</button>
     <div class="stage" id="stage">
       <!-- Slides are added here by script.js, one per folder -->
       <!-- Selection outline and handles sit above the slide, so they aren't cropped at its edges -->
@@ -27,7 +33,14 @@
   <!-- Clippy, above the buttons: the speech changes with the slide, hidden until script.js is ready -->
   <div class="clippy" id="clippy" hidden>
     <img class="clippy-icon" src="Clippy.webp" alt="Clippy" draggable="false">
-    <p class="speech"><span class="speech-text" id="speech" aria-live="polite"></span></p>
+    <p class="speech">
+      <!-- The bubble's tail, drawn as a stroke so its edges match the bubble's outline -->
+      <svg class="speech-tail" viewBox="0 0 14 20" aria-hidden="true">
+        <path class="tail-fill" d="M11.5 2L.5 10l11 8h2V2z"/>
+        <path class="tail-edge" d="M11.5 2L.5 10l11 8"/>
+      </svg>
+      <span class="speech-text" id="speech" aria-live="polite"></span>
+    </p>
   </div>
 
   <!-- Locked at the bottom, stays hidden until script.js is ready so it can't be used too early -->

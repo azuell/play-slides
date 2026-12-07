@@ -18,48 +18,43 @@
   const HOLD_SLOP = 8;         // Finger wobble still counts as a hold, more counts as a swipe
   const LONG_PRESS_MS = 600;   // Long enough that a stray touch can't take a sticker off the slide
 
-  // To add images, put the file in its slide's folder under stickers/ and add its name to files
-  // files is either a plain list, or { "Tab name": [files], ... } to split the bank into tabs, a plain list gets one tab named after the title
-  // Moving a file between tabs doesn't affect saved stickers, they are saved against the folder and filename only
-  // Optional tip: what Clippy says in his speech bubble on this slide
-  // Optional icons: { "Tab name": "shapes" } shows a picture from tab-icons/ above the tab's name, available: table, picture, clip-art, shapes, smart-art, chart
-  // The title is shown at the bottom with the slide number, and can be changed without losing the slide's saved stickers
-  // Optional background: an image in the same folder, filled across the slide and cropped to fit, e.g. background: "photo.jpg"
-  // Saved per sticker: on (is it on the slide), x and y (0-1 across the slide so any screen matches),
-  // scale (size multiplier), stretch (height multiplier, only present once a side handle has been pulled), rot (degrees) and z (layer)
+  // To add images: put the file in stickers/<slide>/ and add its name to that slide's files
+  // files is a list, or { "Tab name": [files] } for tabs. A tab named Table, Picture, Clip Art, Shapes, SmartArt, Chart or WordArt gets its icon from tab-icons/
+  // tip is what Clippy says, title shows under the slide, background is an optional image from the same folder
+  // Stickers are saved by folder and filename: moving a file between tabs keeps it, renaming sends it back to the bank
+  // Each saved sticker has on, x, y (0-1 of the slide), scale, stretch (only after a side handle is pulled), rot and z (layer)
   const SLIDES = {
     "slide-1": {
-      title: "Shapes",
+      title: "Intro",
       background: "background.jpg",
       tip: "Welcome! Blah blah balh",
-      icons: { Basic: "shapes", "Arrows & lines": "smart-art", Symbols: "clip-art" },
       files: {
-        Basic: [
-          "circle.svg", "ellipse.svg", "ring.svg", "half-circle.svg", "quarter-circle.svg", "square.svg",
-          "rounded-square.svg", "square-frame.svg", "triangle.svg", "right-triangle.svg", "diamond.svg", "kite.svg",
-          "parallelogram.svg", "trapezoid.svg", "pentagon.svg", "hexagon.svg", "octagon.svg",
+        "Shapes": [
+          "circle.svg", "ellipse.svg", "ring.svg", "half-circle.svg", "quarter-circle.svg", "rectangle.svg",
+          "rounded-rectangle.svg", "square.svg", "rounded-square.svg", "snip-single.svg", "snip-same-side.svg", "snip-diagonal.svg",
+          "triangle.svg", "right-triangle.svg",
+          "parallelogram.svg", "trapezoid.svg", "diamond.svg", "kite.svg", "pentagon.svg", "hexagon.svg",
+
         ],
-        "Arrows & lines": ["arrow-left.svg", "arrow.svg", "chevron.svg", "bar-tall.svg", "bar-wide.svg", "wave.svg"],
-        Symbols: [
-          "star.svg", "hexagram.svg", "burst.svg", "bolt.svg", "heart.svg", "teardrop.svg",
-          "cross.svg", "x-cross.svg", "three-dots.svg",
-        ],
+
       },
     },
     "slide-2": {
       title: "Cats",
       tip: "tCat slides",
-      icons: { Cats: "picture", Shapes: "shapes" },
       files: {
-        Cats: ["Business-Cat.jpg", "Nyan2.gif", "Epic-LongBattle.jpg", "Longcat_is_loooooooooong.jpg"],
-        Shapes: ["cross.svg", "diamond.svg", "hexagon.svg"],
+        "Picture": ["Business-Cat.jpg", "Nyan2.gif", "Epic-LongBattle.jpg", "Longcat_is_loooooooooong.jpg"],
       },
     },
     "slide-3": {
       title: "THird",
       tip: "Mmmmmmbg tetrissss",
-      icons: { THird: "chart" },
-      files: ["12557312.png"],
+      files: {
+        "Chart": [
+          "bar-chart.png", "pie-chart.png", "scatter-plot.png", "line-chart.png", "area-chart.png", "doughnut-chart.png",
+          "horizontal-bar-chart.png", "stacked-column-chart.png",
+        ],
+      },
     },
   };
 
@@ -73,6 +68,9 @@
   const nav = document.getElementById("nav");
   const prevBtn = document.getElementById("prev");
   const nextBtn = document.getElementById("next");
+  const lockBtn = document.getElementById("lock");
+  const presentBtn = document.getElementById("present");
+  const resetBtn = document.getElementById("reset");
   const caption = document.getElementById("caption");
 
   // State
@@ -82,6 +80,16 @@
   let drag = null;        // Values mid-drag so the sticker follows the finger before the sync catches up
   let lastWrite = 0;      // Spaces out writes while dragging
   let lifted = false;     // On while a bank sticker is carried so the page doesn't scroll under the finger
+  let myColor = "";       // Outline colour others see on the sticker this person has selected
+  let frozen = false;     // Shared by everyone: while on, nothing can be selected, moved, added or removed
+  let presenting = false; // This window is showing the slide full screen, which can't be edited either
+  const readOnly = () => frozen || presenting;
+  let lockHandle = null;  // The shared data behind the lock button
+
+  // Who this page is, so a sticker's lock can be told apart from someone else's
+  const ME = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)) + "";
+  const LOCK_BEAT_MS = 4000;    // How often the person editing a sticker re-announces they still have it
+  const LOCK_STALE_MS = 15000;  // A lock nobody has refreshed for this long is dropped, so closing the tab can't lock a sticker forever
 
   // Stop the page scrolling under the finger while a sticker is carried
   window.addEventListener(
@@ -98,6 +106,111 @@
   // Delete icon
   const icon = (path) =>
     `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${path}</svg>`;
+
+  // PowerPoint 2010's standard colours, then black and white to finish the square
+  const SWATCHES = [
+    "#c00000", "#ff0000", "#ffc000", "#ffff00", "#92d050", "#00b050",
+    "#00b0f0", "#0070c0", "#002060", "#7030a0", "#000000", "#ffffff",
+  ];
+  const isSvg = (def) => /\.svg$/i.test(def.src);
+  const validColor = (c) => typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c); // Shared data, so only accept what we would have written
+
+
+  // Shapes are single-colour, so a colour is applied by filling the shape's outline with it
+  // A filter does this on the page itself, so it works even when the page is opened straight from disk
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const filterDefs = document.createElementNS(SVG_NS, "svg");
+  filterDefs.setAttribute("width", "0");
+  filterDefs.setAttribute("height", "0");
+  filterDefs.style.position = "absolute";
+  filterDefs.setAttribute("aria-hidden", "true");
+  document.body.append(filterDefs);
+
+  // Colour an image, or put it back to its own colours with null
+  function applyColor(el, color) {
+    const tint = validColor(color) ? color.toLowerCase() : "";
+    if ((el.dataset.tint || "") === tint) return; // Already this colour, render runs often and there are a lot of shapes
+    el.dataset.tint = tint;
+    if (!tint) {
+      el.style.filter = "";
+      return;
+    }
+    const id = "tint-" + color.slice(1).toLowerCase();
+    if (!filterDefs.querySelector("#" + id)) {
+      const f = document.createElementNS(SVG_NS, "filter");
+      f.id = id;
+      f.setAttribute("color-interpolation-filters", "sRGB"); // Keeps the colour exactly as picked
+      const flood = document.createElementNS(SVG_NS, "feFlood");
+      flood.setAttribute("flood-color", color);
+      const clip = document.createElementNS(SVG_NS, "feComposite");
+      clip.setAttribute("in2", "SourceGraphic");
+      clip.setAttribute("operator", "in"); // Colour only where the shape is
+      f.append(flood, clip);
+      filterDefs.append(f);
+    }
+    el.style.filter = `url(#${id})`;
+  }
+
+  // Small colour window that opens from a bank shape, the colour chosen is used when the shape is placed
+  const picker = document.createElement("div");
+  picker.className = "picker";
+  picker.hidden = true;
+  picker.setAttribute("role", "dialog");
+  picker.setAttribute("aria-label", "Shape colour");
+  const swatchBtns = SWATCHES.map((color) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "swatch";
+    btn.style.background = color;
+    btn.dataset.color = color;
+    btn.setAttribute("aria-label", color);
+    btn.addEventListener("click", () => chooseColor(color)); // Stays open so another colour can be tried
+    return btn;
+  });
+  picker.append(...swatchBtns);
+  document.body.append(picker);
+  let pickerFor = null; // { S, def } the shape the window is open for
+
+  function chooseColor(color) {
+    if (!pickerFor) return;
+    const { def, S } = pickerFor;
+    // Shared with the slide's data, so everyone's bank thumbnail and the shape on the slide change together
+    S.current = { ...S.current, colors: { ...S.current.colors, [def.id]: color } };
+    S.handle.setData((draft) => {
+      if (draft.colors) draft.colors[def.id] = color;
+      else draft.colors = { [def.id]: color }; // First colour on this slide, a whole object because a key added to one just made may not be shared
+    });
+    render(S);
+    swatchBtns.forEach((b) => b.classList.toggle("on", b.dataset.color === color));
+  }
+
+  function openPicker(S, def) {
+    pickerFor = { S, def };
+    const color = S.current.colors[def.id] || "";
+    swatchBtns.forEach((b) => b.classList.toggle("on", b.dataset.color === color));
+    picker.hidden = false;
+    // Beside the shape, on its right unless that runs off the screen, level with its middle
+    const t = S.parts[def.id].thumb.getBoundingClientRect();
+    const w = picker.offsetWidth;
+    const h = picker.offsetHeight;
+    const right = t.right + 6;
+    picker.style.left = (right + w > window.innerWidth - 4 ? Math.max(4, t.left - w - 6) : right) + "px";
+    picker.style.top = clamp(t.top + t.height / 2 - h / 2, 4, window.innerHeight - h - 4) + "px";
+  }
+
+  function closePicker() {
+    picker.hidden = true;
+    pickerFor = null;
+  }
+
+  // Close when pressing anywhere else, scrolling the bank or pressing Escape
+  document.addEventListener("pointerdown", (e) => {
+    if (!picker.hidden && !picker.contains(e.target)) closePicker();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closePicker();
+  });
+  banks.addEventListener("scroll", closePicker);
 
   // Outline and handles showing which sticker is selected, one box moved to whichever is picked
   const selection = document.createElement("div");
@@ -129,12 +242,11 @@
   overlay.append(selection);
 
   // Give each slide its own canvas, bank and shared data so slides don't affect each other
-  function buildSlide(folder, { title, files, background, icons = {}, tip = "Need a hand? Drag a sticker onto the slide!" }) {
+  function buildSlide(folder, { title, files, background, tip = "Need a hand? Drag a sticker onto the slide!" }) {
     const groups = Array.isArray(files) ? { [title]: files } : files;
     const S = {
       title,
       tip,
-      icons,
       tabNames: Object.keys(groups),
       tab: 0, // Tab this person has open on this slide, not shared
       stickers: Object.values(groups).flatMap((list, tab) =>
@@ -146,8 +258,10 @@
         }))
       ),
       parts: {},
-      current: { stickers: {} },
+      current: { stickers: {}, locks: {}, colors: {} },
       handle: null,
+      lockBoxes: {}, // Outline boxes shown over stickers someone else is editing
+      seen: {},      // When this device last saw each lock change, used to spot locks left behind
     };
 
     S.el = document.createElement("div");
@@ -192,7 +306,7 @@
       piece.addEventListener("pointerdown", (e) => startMove(e, S, def.id));
       piece.addEventListener("load", () => render(S)); // Redraw once the real size is known so the selection box fits
 
-      S.parts[def.id] = { slot, piece };
+      S.parts[def.id] = { slot, piece, thumb };
     }
 
     stage.insertBefore(S.el, overlay);
@@ -202,8 +316,9 @@
 
   // Switch slide, clearing the selection
   function show(index) {
+    closePicker();
+    deselect(); // Before the slide changes, so the lock on the old slide is let go
     active = clamp(index, 0, slides.length - 1);
-    selectedId = null;
     slides.forEach((S, n) => {
       S.el.hidden = n !== active;
       S.bankEl.hidden = n !== active;
@@ -213,7 +328,8 @@
     prevBtn.disabled = active === 0;
     nextBtn.disabled = active === slides.length - 1;
     buildTabs(slides[active]);
-    render(slides[active]);
+    // Every slide is drawn again so the one just left hides its outlines on other people's stickers, they share one overlay
+    slides.forEach((S) => render(S));
   }
 
   // Tab buttons for the slide's bank, in the order they are listed in SLIDES
@@ -224,15 +340,14 @@
         btn.type = "button";
         btn.className = "tab";
         btn.setAttribute("role", "tab");
-        if (S.icons[name]) {
-          const img = document.createElement("img");
-          img.className = "tab-icon";
-          img.src = `tab-icons/${encodeURIComponent(S.icons[name])}.svg`;
-          img.alt = ""; // The tab's name beside it already says what it is
-          img.draggable = false;
-          img.addEventListener("error", () => img.remove()); // A mistyped icon name just leaves the tab as text
-          btn.append(img);
-        }
+        // The icon is found from the tab's name, "Clip Art" shows tab-icons/icon_clipart.png
+        const img = document.createElement("img");
+        img.className = "tab-icon";
+        img.src = `tab-icons/icon_${encodeURIComponent(name.toLowerCase().replace(/\s+/g, ""))}.png`;
+        img.alt = ""; // The tab's name beside it already says what it is
+        img.draggable = false;
+        img.addEventListener("error", () => img.remove()); // A tab with no matching icon is just text
+        btn.append(img);
         const label = document.createElement("span");
         label.textContent = name;
         btn.append(label);
@@ -292,7 +407,7 @@
     el.style.top = rec.y * 100 + "%";
     el.style.width = BASE * scale + "%";
     const turn = `translate(-50%, -50%) rotate(${rec.rot}deg)`; // Position by the centre so rotating pivots around the middle
-    if (el === selection) {
+    if (el === selection || el.classList.contains("lockbox")) {
       // The outline gets a real height, so its line and handles stay crisp
       el.style.height = stretch === 1 ? "" : (BASE * scale * SLIDE_RATIO * stretch) / aspectOf(piece) + "%";
       el.style.transform = turn;
@@ -302,15 +417,113 @@
     }
   }
 
+  // The lock on a sticker if someone else is editing it, otherwise null
+  // Locks are shared in the slide's data: { by, color, t }, t changes each time the editor re-announces
+  function lockedByOther(S, id) {
+    const lock = S.current.locks && S.current.locks[id];
+    if (!lock || !lock.by || lock.by === ME) return null;
+    // Judged by this device's own clock: a lock that hasn't changed for a while has been abandoned
+    const now = Date.now();
+    const seen = S.seen[id];
+    if (!seen || seen.by !== lock.by || seen.t !== lock.t) {
+      S.seen[id] = { by: lock.by, t: lock.t, at: now };
+      return lock;
+    }
+    return now - seen.at > LOCK_STALE_MS ? null : lock;
+  }
+
+  // Claim or let go of a sticker, shared so everyone else sees it
+  function setLock(S, id, lock) {
+    const next = lock ? { ...lock } : { by: null };
+    S.current = { ...S.current, locks: { ...S.current.locks, [id]: next } };
+    S.handle.setData((draft) => {
+      if (draft.locks) draft.locks[id] = { ...next };
+      else draft.locks = { [id]: { ...next } }; // First lock on this slide, see colours
+    });
+  }
+
+  // Select a sticker for editing, false if someone else is already editing it
+  function select(S, id) {
+    if (readOnly()) return false; // Frozen, or being presented
+    if (selectedId === id) return true;
+    if (lockedByOther(S, id)) return false;
+    deselect();
+    selectedId = id;
+    myColor = `hsl(${Math.floor(Math.random() * 360)}, 85%, 48%)`;
+    setLock(S, id, { by: ME, color: myColor, t: Date.now() });
+    return true;
+  }
+
+  // Stop editing, which lets someone else pick the sticker up
+  function deselect() {
+    if (!selectedId) return;
+    const S = slides[active];
+    const id = selectedId;
+    selectedId = null; // Before the lock is let go, which can redraw straight away
+    const lock = S.current.locks && S.current.locks[id];
+    if (S.handle && lock && lock.by === ME) setLock(S, id, null);
+  }
+
+  // Freeze or unfreeze every slide for everyone, shared through the lock button's own data
+  function setFrozen(value) {
+    frozen = value;
+    deselect();
+    closePicker();
+    lockHandle.setData((draft) => {
+      draft.locked = value;
+    });
+    slides.forEach((S) => render(S));
+  }
+
   // Make the screen match the data, so changes from anyone appear the same way as your own
   function render(S) {
     const isActive = S === slides[active];
 
+    // Frozen: drop any selection, drag and open colour window, and show the lock button held down
+    if (isActive) {
+      document.body.classList.toggle("frozen", readOnly());
+      lockBtn.setAttribute("aria-pressed", String(frozen));
+      lockBtn.textContent = frozen ? "Unlock" : "Lock";
+      resetBtn.disabled = frozen; // Nothing can be removed while the slides are locked
+      if (readOnly()) {
+        if (drag && drag.slide === S) drag = null;
+        deselect();
+        if (pickerFor) closePicker();
+      }
+    }
+
+    // Someone else got the sticker first (two picked it at once), so this person's edit ends
+    if (isActive && selectedId && lockedByOther(S, selectedId)) {
+      selectedId = null;
+      if (drag && drag.slide === S) drag = null;
+    }
+
     for (const def of S.stickers) {
-      const { slot, piece } = S.parts[def.id];
+      const { slot, piece, thumb } = S.parts[def.id];
       const rec = recFor(S, def.id);
       const on = Boolean(rec && rec.on);
       slot.classList.toggle("empty", on); // Fades the bank thumb copy so you can see what is in use
+      // Shape colour is shared, so the bank thumbnail and the shape on the slide always match, for everyone
+      const color = isSvg(def) ? S.current.colors[def.id] || (rec && rec.color) : null; // rec.color is from before colours were shared
+      applyColor(thumb, color);
+      applyColor(piece, color);
+      const lock = on ? lockedByOther(S, def.id) : null;
+      piece.classList.toggle("locked", Boolean(lock));
+      let box = S.lockBoxes[def.id];
+      if (lock && isActive) {
+        if (!box) {
+          box = document.createElement("div");
+          box.className = "lockbox";
+          overlay.append(box);
+          S.lockBoxes[def.id] = box;
+        }
+        box.hidden = false;
+        box.style.setProperty("--lock", lock.color || "#e03030");
+        placeAt(box, rec, piece);
+        box.style.aspectRatio = aspectOf(piece);
+      } else if (box) {
+        box.hidden = true;
+      }
       if (on) {
         if (piece.parentNode !== S.el) S.el.append(piece);
         placeAt(piece, rec, piece);
@@ -393,7 +606,8 @@
 
   // Take a sticker off the slide so it can be used again
   function returnToBank(S, id) {
-    if (selectedId === id) selectedId = null;
+    if (readOnly() || lockedByOther(S, id)) return; // Frozen, or someone else is editing it
+    if (selectedId === id) deselect();
     write(S, id, { on: false });
     render(S);
   }
@@ -403,22 +617,40 @@
   // Touch: a short hold picks it up, so swiping still scrolls the bank
   // Mouse: picks it up straight away
   function startBankDrag(e, S, def) {
-    if (e.button > 0) return;
+    if (e.button > 0 || readOnly()) return; // Frozen slides can't be added to or taken from
     const rec = S.current.stickers[def.id];
+    // A quick press on a shape opens its colour window, so pressing it again closes it
+    const reopen = pickerFor && pickerFor.def === def;
+    const tap = isSvg(def) ? () => !reopen && openPicker(S, def) : null;
     if (rec && rec.on) {
-      holdThen(e, LONG_PRESS_MS, () => returnToBank(S, def.id));
+      holdThen(e, LONG_PRESS_MS, () => returnToBank(S, def.id), tap);
       return;
     }
     if (e.pointerType !== "touch") {
       e.preventDefault();
-      liftFromBank(e, e, S, def);
+      if (!tap) {
+        liftFromBank(e, e, S, def);
+        return;
+      }
+      // Pressing and letting go in place opens the window, moving off carries the shape
+      const stop = track(e, {
+        move: (ev) => {
+          if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) <= HOLD_SLOP) return;
+          stop();
+          liftFromBank(e, ev, S, def);
+        },
+        end: (ev) => {
+          if (ev.type === "pointerup") tap();
+        },
+      });
       return;
     }
-    holdThen(e, HOLD_MS, (latest) => liftFromBank(e, latest, S, def));
+    holdThen(e, HOLD_MS, (latest) => liftFromBank(e, latest, S, def), tap);
   }
 
   // Tell a deliberate hold from a swipe or tap, only act if the pointer stays put
-  function holdThen(e, ms, action) {
+  // tap, if given, runs when the pointer is let go in place before the hold is long enough
+  function holdThen(e, ms, action, tap) {
     let latest = e;
     const cancel = () => {
       clearTimeout(timer);
@@ -433,7 +665,10 @@
         latest = ev;
         if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > HOLD_SLOP) cancel();
       },
-      end: cancel,
+      end: (ev) => {
+        cancel();
+        if (tap && ev.type === "pointerup") tap();
+      },
     });
   }
 
@@ -443,6 +678,7 @@
     const ghost = document.createElement("img");
     ghost.className = "ghost";
     ghost.src = def.src;
+    applyColor(ghost, S.current.colors[def.id]);
     ghost.style.width = (S.el.getBoundingClientRect().width * BASE) / 100 + "px"; // Same size as it will land, so the drop looks the same
     const place = (ev) => {
       ghost.style.left = ev.clientX + "px";
@@ -465,7 +701,7 @@
           ev.clientX >= r.left && ev.clientX <= r.right &&
           ev.clientY >= r.top && ev.clientY <= r.bottom;
         const existing = S.current.stickers[def.id];
-        if (!inside || (existing && existing.on)) return; // Dropped off the slide, or someone placed it first, so leave it
+        if (!inside || (existing && existing.on) || readOnly()) return; // Dropped off the slide, someone placed it first, or the slides were frozen while carrying it, so leave it
         write(S, def.id, {
           on: true,
           x: clamp((ev.clientX - r.left) / r.width, 0, 1),
@@ -474,7 +710,7 @@
           rot: 0,
           z: topZ(S) + 1, // Lands in front of the others
         });
-        if (S === slides[active]) selectedId = def.id;
+        if (S === slides[active]) select(S, def.id);
         render(S);
       },
     });
@@ -486,6 +722,7 @@
     render(S);
     track(e, {
       move: (ev) => {
+        if (!drag) return; // Someone else took the sticker mid-drag
         apply(ev);
         drag.dirty = true;
         render(S);
@@ -505,7 +742,7 @@
     const start = S.current.stickers[id];
     if (!start || !start.on) return;
     e.preventDefault();
-    selectedId = id;
+    if (!select(S, id)) return; // Someone else is editing it, so it can't be touched until they let go
 
     const r = S.el.getBoundingClientRect();
     const front = topZ(S);
@@ -520,7 +757,7 @@
 
   // Start of a press on one of the selected sticker's handles, null if there is nothing to drag
   function grabSelected(e) {
-    if (e.button > 0 || !selectedId) return null;
+    if (e.button > 0 || !selectedId || readOnly()) return null;
     const S = slides[active];
     const start = S.current.stickers[selectedId];
     if (!start || !start.on) return null;
@@ -601,13 +838,67 @@
   // Tidy away the outline and handles when you press elsewhere
   document.addEventListener("pointerdown", (e) => {
     if (!selectedId || e.target.closest(".piece, .selection")) return;
-    selectedId = null;
+    deselect();
     render(slides[active]);
   });
+
+  // Let go of the sticker when the page is closed, the stale timeout covers it if this doesn't get sent
+  window.addEventListener("pagehide", deselect);
 
   // Handle sizes and the rotate handle's side depend on pixels, so refit them when the window changes shape
   window.addEventListener("resize", () => render(slides[active]));
 
+  lockBtn.addEventListener("click", () => lockHandle && setFrozen(!frozen));
+
+  // Reset: every shape on every slide goes back to the bank, for everyone, after checking
+  resetBtn.addEventListener("click", () => {
+    if (frozen) return;
+    const used = (S) => Object.entries(S.current.stickers).filter(([, rec]) => rec && rec.on).map(([id]) => id);
+    if (!slides.some((S) => used(S).length)) return; // Nothing on any slide
+    if (!window.confirm("Put every shape on every slide back in the bank? This is for everyone and can't be undone.")) return;
+    deselect();
+    closePicker();
+    for (const S of slides) {
+      const ids = used(S);
+      if (!ids.length) continue;
+      // Anyone's lock on these goes too, so nothing is left outlined for a shape that is no longer on the slide
+      S.current = {
+        ...S.current,
+        stickers: { ...S.current.stickers, ...Object.fromEntries(ids.map((id) => [id, { on: false }])) },
+        locks: { ...S.current.locks, ...Object.fromEntries(ids.map((id) => [id, { by: null }])) },
+      };
+      S.handle.setData((draft) => {
+        for (const id of ids) {
+          draft.stickers[id] = { on: false };
+          if (draft.locks) draft.locks[id] = { by: null };
+        }
+      });
+    }
+    slides.forEach((S) => render(S));
+  });
+
+  // Present: the slide fills the screen, with the arrow keys moving through the slides, Escape leaves
+  // The whole header goes full screen, it holds the slide, and nothing can be edited while it is
+  const dock = document.querySelector(".dock");
+  presentBtn.addEventListener("click", () => {
+    if (dock.requestFullscreen) dock.requestFullscreen();
+  });
+  document.addEventListener("fullscreenchange", () => {
+    presenting = document.fullscreenElement === dock;
+    if (presenting) {
+      deselect();
+      closePicker();
+    }
+    slides.forEach((S) => render(S)); // Redraws with the new size and drops any selection outline
+  });
+  document.addEventListener("keydown", (e) => {
+    if (!presenting) return;
+    const forward = ["ArrowRight", "ArrowDown", "PageDown", " "].includes(e.key);
+    const back = ["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key);
+    if (!forward && !back) return;
+    e.preventDefault(); // Stops the page scrolling or a focused button being pressed
+    show(active + (forward ? 1 : -1));
+  });
   prevBtn.addEventListener("click", () => show(active - 1));
   nextBtn.addEventListener("click", () => show(active + 1));
 
@@ -630,15 +921,38 @@
   import("https://unpkg.com/playhtml@latest").then(({ playhtml }) => {
     for (const S of slides) {
       S.handle = playhtml.register(S.el, {
-        defaultData: { stickers: {} },
+        defaultData: { stickers: {}, locks: {}, colors: {} },
         update: ({ data }) => {
-          S.current = data && data.stickers ? data : { stickers: {} };
+          S.current =
+            data && data.stickers
+              ? { ...data, locks: data.locks || {}, colors: data.colors || {} }
+              : { stickers: {}, locks: {}, colors: {} };
           render(S);
         },
       });
     }
 
+    // The lock is its own piece of shared data, so one press freezes or unfreezes every slide for everyone
+    lockHandle = playhtml.register(lockBtn, {
+      defaultData: { locked: false },
+      update: ({ data }) => {
+        frozen = Boolean(data && data.locked);
+        slides.forEach((S) => render(S));
+      },
+    });
+
+    // Keep announcing the selected sticker is still being edited, and re-check for locks that have gone quiet
+    setInterval(() => {
+      const S = slides[active];
+      const lock = selectedId && S.current.locks[selectedId];
+      if (lock && lock.by === ME) setLock(S, selectedId, { by: ME, color: myColor, t: Date.now() });
+      render(S);
+    }, LOCK_BEAT_MS);
+
     nav.hidden = false;
+    lockBtn.hidden = false; // Still only seen on desktop, see .desktop-only
+    presentBtn.hidden = false;
+    resetBtn.hidden = false;
     tabsEl.hidden = false;
     clippy.hidden = false;
     show(0);

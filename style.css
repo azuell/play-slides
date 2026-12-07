@@ -63,7 +63,7 @@ body {
 .tabs {
   flex: none;
   display: flex;
-  align-items: flex-end;
+  align-items: stretch; /* Tabs all as tall as the tallest, so a wrapped name doesn't leave the others shorter */
   gap: 2px;
   padding: 6px max(12px, calc((100% - 640px) / 2)) 0; /* Lines the first tab up with the slide's edge on wide screens */
   background: linear-gradient(var(--panel-top), var(--panel-bottom));
@@ -81,9 +81,10 @@ body {
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
+  width: 92px; /* Every tab the same width, a longer name wraps onto a second line */
   min-height: 34px; /* Big enough to hit with a thumb */
-  padding: 4px 12px 3px;
-  white-space: nowrap;
+  padding: 4px 6px 3px;
+  text-align: center;
   font: inherit;
   line-height: 1.25; /* After font, which would reset it */
   color: var(--ink);
@@ -95,8 +96,8 @@ body {
   touch-action: manipulation; /* Stops double-tap zoom swallowing quick taps */
 }
 .tab-icon {
-  width: 28px;
-  height: 28px;
+  height: 30px;
+  width: auto; /* The pictures are wider than tall, so they keep their own shape */
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
@@ -166,6 +167,48 @@ body {
   inset: 0;
   pointer-events: none; /* Touches fall through to the stickers underneath */
 }
+
+/* Small colour window opened from a bank shape */
+.picker {
+  position: fixed;
+  z-index: 50;
+  padding: 5px;
+  display: grid;
+  grid-template-columns: repeat(4, 20px); /* Four across and three down, a small square */
+  gap: 3px;
+  background: linear-gradient(var(--panel-top), var(--panel-bottom));
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
+}
+.picker[hidden] { display: none; }
+.swatch {
+  position: relative;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.7); /* Pale edge like the ribbon's colour tiles */
+  outline: 1px solid var(--line);
+  border-radius: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.swatch.on { outline: 2px solid var(--select); outline-offset: 1px; }
+@media (hover: hover) {
+  .swatch:hover { outline: 2px solid var(--hot-line, #e8a800); outline-offset: 1px; }
+}
+
+/* Sticker someone else is editing: can't be picked up until they let go */
+.piece.locked { cursor: not-allowed; }
+
+/* Outline in the editor's random colour over a sticker someone else is editing, no handles */
+.lockbox {
+  position: absolute;
+  border: 2px solid var(--lock, #e03030);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55); /* Same pale edge as the selection so it shows on dark backgrounds */
+}
+.lockbox[hidden] { display: none; }
 
 /* Outline around the selected sticker, with a line up to the rotate handle */
 .selection {
@@ -252,8 +295,9 @@ body {
 .clippy[hidden] { display: none; }
 .clippy-icon {
   flex: none;
+  width: 57px; /* Whole pixels, so the bubble beside him starts exactly on a pixel edge */
   height: 52px;
-  width: auto;
+  object-fit: contain;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
@@ -265,15 +309,15 @@ body {
   min-width: 0;
   display: flex;
   align-items: center; /* Short tips sit in the middle of the bubble */
-  height: calc(3 * 1.3em + 16px); /* Three lines of text plus padding and border, so it is the same size on every slide */
+  height: 66px; /* Three 16px lines plus padding, so it is the same size on every slide, and an even number so the tail lands on a pixel */
   margin: 0;
-  padding: 7px 11px;
+  padding: 9px 12px;
   color: var(--bubble-ink);
   background: var(--bubble);
-  border: 1px solid var(--bubble-ink);
   border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--bubble-ink); /* The outline, drawn like the tail's edges so every side has the same weight, a border would snap to whole pixels */
   font-size: 13px;
-  line-height: 1.3;
+  line-height: 16px;
 }
 /* A tip longer than three lines ends in an ellipsis rather than growing the bubble, keep the 3 in step with the height above */
 .speech-text {
@@ -285,24 +329,22 @@ body {
   line-clamp: 3;
   overflow: hidden;
 }
-.speech::before,
-.speech::after {
-  content: "";
+/* Tail pointing back at Clippy: yellow fill that hides the outline where it joins, and two stroked edges the same weight as the outline */
+.speech-tail {
   position: absolute;
-  border: solid transparent;
+  left: -12px; /* Its drawing is 12 wide, so the tail's base meets the bubble's outline */
+  top: calc(50% - 10px);
+  width: 14px;
+  height: 20px;
+  overflow: visible;
 }
-/* Tail drawn as two triangles, the dark one behind a slightly smaller yellow one, so it keeps the bubble's edge */
-.speech::before {
-  left: -11px;
-  top: calc(50% - 8px);
-  border-width: 8px 10px 8px 0;
-  border-right-color: var(--bubble-ink);
-}
-.speech::after {
-  left: -9px;
-  top: calc(50% - 7px);
-  border-width: 7px 9px 7px 0;
-  border-right-color: var(--bubble);
+/* Reaches 1.5px into the bubble, so the outline's soft edge can't show through as a faint line at the join */
+.tail-fill { fill: var(--bubble); }
+.tail-edge {
+  fill: none;
+  stroke: var(--bubble-ink);
+  stroke-width: 1;
+  stroke-linejoin: miter;
 }
 
 /* Previous and Next bar, locked at the bottom of the frame */
@@ -317,7 +359,10 @@ body {
 }
 /* Lets the hidden attribute win over the display set above */
 .nav[hidden] { display: none; }
-.nav button {
+.nav button,
+#lock,
+#present,
+#reset {
   min-width: 96px;
   min-height: 40px; /* Big enough to hit with a thumb */
   padding: 0 12px;
@@ -331,13 +376,19 @@ body {
 }
 /* Hover only where there is a real pointer, so a tap on a phone doesn't leave the button stuck gold */
 @media (hover: hover) {
-  .nav button:hover:not(:disabled) {
+  .nav button:hover:not(:disabled),
+  #lock:hover,
+  #present:hover,
+  #reset:hover:not(:disabled) {
     background: linear-gradient(var(--hot-top), var(--hot-bottom));
     border-color: var(--hot-line);
   }
 }
 /* Pressed state, so taps on a phone get feedback too */
-.nav button:active:not(:disabled) {
+.nav button:active:not(:disabled),
+#lock:active,
+#present:active,
+#reset:active:not(:disabled) {
   background: linear-gradient(var(--hot-bottom), var(--hot-top));
   border-color: var(--hot-line);
 }
@@ -349,6 +400,59 @@ body {
   }
 }
 .nav button.flash { animation: flash-gold 0.2s; }
+/* Desktop-only controls: shown only where there is a mouse, so phones and tablets never see them */
+.desktop-only { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .desktop-only { display: block; }
+  .desktop-only[hidden] { display: none; } /* Until script.js is ready */
+}
+/* Lock, Present and Reset sit in the space beside the slide, one under the other, against its left edge */
+#lock,
+#present,
+#reset {
+  position: absolute;
+  top: 12px;
+  right: calc(50% + min(320px, 50% - 12px) + 10px);
+  z-index: 3;
+}
+#present { top: 60px; }
+#reset { top: 108px; }
+#reset:disabled { color: var(--ink-faint); cursor: default; } /* Greyed out while the slides are locked */
+/* Not enough room beside the slide in a narrow window, so it sits over the slide's top left corner instead */
+@media (max-width: 900px) {
+  #lock,
+  #present,
+  #reset { right: auto; left: 22px; }
+  #lock { top: 22px; }
+  #present { top: 70px; }
+  #reset { top: 118px; }
+}
+/* Lock held down, in the same gold as a pressed button */
+#lock[aria-pressed="true"] {
+  background: linear-gradient(var(--hot-bottom), var(--hot-top));
+  border-color: var(--hot-line);
+}
+/* Full screen, started by Present: just the slide, as large as fits, on black */
+.dock:fullscreen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: #000;
+}
+.dock:fullscreen .stage {
+  max-width: none;
+  width: min(100vw, calc(100vh * 16 / 9)); /* 16 / 9 is the slide's shape, as in .slide */
+  margin: 0;
+}
+.dock:fullscreen .slide {
+  border: 0;
+  box-shadow: none;
+}
+.dock:fullscreen .desktop-only { display: none; }
+/* While locked, nothing on the slide or in the bank looks grabbable */
+body.frozen .piece,
+body.frozen .thumb { cursor: default; }
 /* Slide title and number, shortened with an ellipsis if a long title won't fit between the buttons */
 #caption {
   flex: 1;
