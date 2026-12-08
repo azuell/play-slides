@@ -3,6 +3,11 @@
 // r1.20261205
 
 (() => {
+  // Desktop layout: a real mouse, or an iPad that was asked for the desktop site (it then reports itself as a Mac but still has a touch screen)
+  const wantsDesktop =
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  document.documentElement.classList.toggle("desktop", wantsDesktop);
   // Sizing
   const BASE = 22;             // Default sticker size, % of slide width so it scales on any screen
   const MIN_SCALE = 0.25;      // Stop stickers shrinking too small to grab
@@ -1060,6 +1065,7 @@
   function present(from) {
     if (from !== undefined) show(from);
     if (dock.requestFullscreen) dock.requestFullscreen();
+    else if (dock.webkitRequestFullscreen) dock.webkitRequestFullscreen(); // Older Safari
   }
   presentBtn.addEventListener("click", () => present(0));
   presentCurrentBtn.addEventListener("click", () => present());

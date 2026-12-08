@@ -406,12 +406,11 @@ body {
   }
 }
 .nav button.flash { animation: flash-gold 0.2s; }
-/* Desktop-only controls: shown only where there is a mouse, so phones and tablets never see them */
+/* Desktop-only controls: shown only on desktop (see the desktop class on the page, set in script.js) */
 .desktop-only { display: none; }
-@media (hover: hover) and (pointer: fine) {
-  .desktop-only { display: block; }
-  .desktop-only[hidden] { display: none; } /* Until script.js is ready */
-}
+  html.desktop .desktop-only { display: block; }
+  html.desktop .desktop-only[hidden] { display: none; } /* Until script.js is ready */
+
 #reset:disabled,
 #export:disabled { color: var(--ink-faint); cursor: default; } /* Greyed out while the slides are locked */
 /* Lock held down, in the same gold as a pressed button */
@@ -426,8 +425,7 @@ body {
 
 /* Desktop layout, like PowerPoint: buttons along the top left, small pictures of the slides down the left, the open slide in the middle */
 /* The bank, its tabs, the Previous and Next bar and Clippy are left out, the slide list does their job */
-@media (hover: hover) and (pointer: fine) {
-  body {
+  html.desktop body {
     display: grid;
     grid-template-columns: 210px minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
@@ -435,11 +433,11 @@ body {
       "toolbar toolbar"
       "sidebar dock";
   }
-  #tabs,
-  #banks,
-  .nav { display: none !important; }
+  html.desktop #tabs,
+  html.desktop #banks,
+  html.desktop .nav { display: none !important; }
 
-  .toolbar {
+  html.desktop .toolbar {
     grid-area: toolbar;
     display: flex;
     align-items: center;
@@ -448,9 +446,9 @@ body {
     background: linear-gradient(var(--panel-top), var(--panel-bottom));
     border-bottom: 1px solid var(--line);
   }
-  .toolbar button { min-width: 84px; min-height: 36px; }
+  html.desktop .toolbar button { min-width: 84px; min-height: 36px; }
 
-  .sidebar {
+  html.desktop .sidebar {
     grid-area: sidebar;
     display: block;
     overflow-y: auto;
@@ -460,7 +458,7 @@ body {
   }
 
   /* The slide fills whatever room is left, as large as fits and still 16 by 9 */
-  .dock {
+  html.desktop .dock {
     grid-area: dock;
     container-type: size;
     display: flex;
@@ -468,14 +466,14 @@ body {
     justify-content: center;
     padding: 24px;
   }
-  .dock .stage {
+  html.desktop .dock .stage {
     max-width: none;
     margin: 0;
     width: min(100cqw, calc(100cqh * 16 / 9)); /* 16 / 9 is the slide's shape, as in .slide */
   }
 
-  .clippy { display: none !important; } /* Clippy is for phones, the slide list and buttons are enough here */
-}
+  html.desktop .clippy { display: none !important; } /* Clippy is for phones, the slide list and buttons are enough here */
+
 
 /* One row in the slide list: its number, and a live copy of the slide */
 .slide-item {
@@ -611,11 +609,12 @@ body.frozen .thumb { cursor: default; }
 }
 
 /* The two present buttons carry a small easel icon beside the words, desktop only like the rest */
-@media (hover: hover) and (pointer: fine) {
-  #present:not([hidden]),
-  #present-current:not([hidden]),
-  #export:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-}
+  html.desktop #present:not([hidden]),
+
+  html.desktop #present-current:not([hidden]),
+
+  html.desktop #export:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+
 #present svg,
 #present-current svg,
 #export svg { width: 20px; height: 20px; flex: none; }
