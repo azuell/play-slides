@@ -18,6 +18,14 @@
   const HOLD_SLOP = 8;         // Finger wobble still counts as a hold, more counts as a swipe
   const LONG_PRESS_MS = 600;   // Long enough that a stray touch can't take a sticker off the slide
 
+  // Order of the bank tabs. Not all are built yet; when one is added to a slide it takes its place here, whatever order it is listed in
+  const TAB_ORDER = ["Text", "Picture", "Clip Art", "Shapes", "Chart", "Table"];
+
+  // The shape gallery, the same on every slide that has a Shapes tab (each slide folder holds its own copy of the files)
+  const SHAPES = [
+    "circle.svg", "ellipse.svg", "ring.svg", "half-circle.svg", "quarter-circle.svg", "rectangle.svg", "rounded-rectangle.svg", "square.svg", "rounded-square.svg", "snip-single.svg", "snip-same-side.svg", "snip-diagonal.svg", "triangle.svg", "right-triangle.svg", "parallelogram.svg", "trapezoid.svg", "diamond.svg", "kite.svg", "pentagon.svg", "hexagon.svg",
+  ];
+
   // To add images: put the file in stickers/<slide>/ and add its name to that slide's files
   // files is a list, or { "Tab name": [files] } for tabs. A tab named Table, Picture, Clip Art, Shapes, SmartArt, Chart or WordArt gets its icon from tab-icons/
   // tip is what Clippy says, title shows under the slide, background is an optional image from the same folder
@@ -29,14 +37,8 @@
       background: "background.jpg",
       tip: "Welcome! Blah blah balh",
       files: {
-        "Shapes": [
-          "circle.svg", "ellipse.svg", "ring.svg", "half-circle.svg", "quarter-circle.svg", "rectangle.svg",
-          "rounded-rectangle.svg", "square.svg", "rounded-square.svg", "snip-single.svg", "snip-same-side.svg", "snip-diagonal.svg",
-          "triangle.svg", "right-triangle.svg",
-          "parallelogram.svg", "trapezoid.svg", "diamond.svg", "kite.svg", "pentagon.svg", "hexagon.svg",
-
-        ],
-
+        "Shapes": SHAPES,
+        "Picture": [],
       },
     },
     "slide-2": {
@@ -54,8 +56,15 @@
           "bar-chart.png", "pie-chart.png", "scatter-plot.png", "line-chart.png", "area-chart.png", "doughnut-chart.png",
           "horizontal-bar-chart.png", "stacked-column-chart.png",
         ],
+        "Picture": [],
       },
     },
+    // Blank slides: nothing in the bank, ready to be filled in later
+    "slide-4": { title: "Slide 4", files: { "Picture": [], "Shapes": SHAPES } },
+    "slide-5": { title: "Slide 5", files: { "Picture": [], "Shapes": SHAPES } },
+    "slide-6": { title: "Slide 6", files: { "Picture": [], "Shapes": SHAPES } },
+    "slide-7": { title: "Slide 7", files: { "Picture": [], "Shapes": SHAPES } },
+    "slide-8": { title: "Slide 8", files: { "Picture": [], "Shapes": SHAPES } },
   };
 
   // Page elements the script controls
@@ -70,7 +79,9 @@
   const nextBtn = document.getElementById("next");
   const lockBtn = document.getElementById("lock");
   const presentBtn = document.getElementById("present");
+  const presentCurrentBtn = document.getElementById("present-current");
   const resetBtn = document.getElementById("reset");
+  const sidebar = document.getElementById("sidebar");
   const caption = document.getElementById("caption");
 
   // State
@@ -243,8 +254,13 @@
 
   // Give each slide its own canvas, bank and shared data so slides don't affect each other
   function buildSlide(folder, { title, files, background, tip = "Need a hand? Drag a sticker onto the slide!" }) {
-    const groups = Array.isArray(files) ? { [title]: files } : files;
+    // Tabs always run in TAB_ORDER whatever order they are listed in, any other name goes after them
+    const rank = (name) => (TAB_ORDER.includes(name) ? TAB_ORDER.indexOf(name) : TAB_ORDER.length);
+    const groups = Array.isArray(files)
+      ? { [title]: files }
+      : Object.fromEntries(Object.entries(files).sort(([a], [b]) => rank(a) - rank(b)));
     const S = {
+      folder,
       title,
       tip,
       tabNames: Object.keys(groups),
@@ -271,6 +287,12 @@
     if (background) {
       S.el.style.backgroundImage = `url("stickers/${encodeURIComponent(folder)}/${encodeURIComponent(background)}")`;
     }
+
+    // A small live copy of the slide for the list down the left on desktop, redrawn with it in render()
+    S.thumbEl = document.createElement("div");
+    S.thumbEl.className = "slide-thumb";
+    S.thumbEl.style.backgroundImage = S.el.style.backgroundImage;
+    S.thumbPieces = {};
 
     // One grid of slots per tab inside the slide's bank, only the open tab's grid shows
     S.bankEl = document.createElement("div");
@@ -328,6 +350,12 @@
     prevBtn.disabled = active === 0;
     nextBtn.disabled = active === slides.length - 1;
     buildTabs(slides[active]);
+    // The slide list on desktop outlines the open slide and keeps it in view
+    slides.forEach((S, n) => {
+      if (n === active) S.item.setAttribute("aria-current", "true");
+      else S.item.removeAttribute("aria-current");
+    });
+    slides[active].item.scrollIntoView({ block: "nearest" });
     // Every slide is drawn again so the one just left hides its outlines on other people's stickers, they share one overlay
     slides.forEach((S) => render(S));
   }
@@ -507,6 +535,24 @@
       const color = isSvg(def) ? S.current.colors[def.id] || (rec && rec.color) : null; // rec.color is from before colours were shared
       applyColor(thumb, color);
       applyColor(piece, color);
+      // The same shape in the slide's small copy, placed from the same data so it follows every move
+      let tp = S.thumbPieces[def.id];
+      if (on) {
+        if (!tp) {
+          tp = document.createElement("img");
+          tp.className = "tpiece";
+          tp.src = def.src;
+          tp.alt = "";
+          tp.draggable = false;
+          S.thumbPieces[def.id] = tp;
+        }
+        if (tp.parentNode !== S.thumbEl) S.thumbEl.append(tp);
+        placeAt(tp, rec, piece);
+        tp.style.zIndex = rec.z;
+        applyColor(tp, color);
+      } else if (tp) {
+        tp.remove();
+      }
       const lock = on ? lockedByOther(S, def.id) : null;
       piece.classList.toggle("locked", Boolean(lock));
       let box = S.lockBoxes[def.id];
@@ -877,12 +923,146 @@
     slides.forEach((S) => render(S));
   });
 
+  // Export: each slide is drawn onto a canvas the way it looks on screen, then the pictures are packed into a PDF, one per page
+  const exportBtn = document.getElementById("export");
+  const EXPORT_W = 1920; // Pixels across each page, the height follows the slide's shape
+
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("Could not load " + src));
+      img.src = src;
+    });
+  }
+
+  // A shape painted a single colour, the same result as the colour filter on screen
+  function tinted(img, color, w, h) {
+    const c = document.createElement("canvas");
+    c.width = Math.max(1, Math.round(w));
+    c.height = Math.max(1, Math.round(h));
+    const g = c.getContext("2d");
+    g.drawImage(img, 0, 0, c.width, c.height);
+    g.globalCompositeOperation = "source-in";
+    g.fillStyle = color;
+    g.fillRect(0, 0, c.width, c.height);
+    return c;
+  }
+
+  async function slideToJpeg(S) {
+    const W = EXPORT_W;
+    const H = Math.round(W / SLIDE_RATIO);
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const g = canvas.getContext("2d");
+    g.fillStyle = "#fff";
+    g.fillRect(0, 0, W, H);
+
+    // Background fills the slide, cropped to fit, like background-size: cover
+    const bg = SLIDES[S.folder].background;
+    if (bg) {
+      const img = await loadImage(`stickers/${encodeURIComponent(S.folder)}/${encodeURIComponent(bg)}`);
+      const k = Math.max(W / img.naturalWidth, H / img.naturalHeight);
+      g.drawImage(img, (W - img.naturalWidth * k) / 2, (H - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+    }
+
+    // Shapes lowest layer first, placed from the same saved values as placeAt()
+    const placed = S.stickers
+      .map((def) => ({ def, rec: S.current.stickers[def.id] }))
+      .filter(({ rec }) => rec && rec.on)
+      .sort((a, b) => a.rec.z - b.rec.z);
+    for (const { def, rec } of placed) {
+      const img = await loadImage(def.src);
+      const aspect = img.naturalWidth && img.naturalHeight ? img.naturalWidth / img.naturalHeight : 1;
+      const stretch = rec.stretch || 1;
+      const scale = Math.min(rec.scale, Math.min(100, ((100 / SLIDE_RATIO) * aspect) / stretch) / BASE);
+      const w = (BASE * scale * W) / 100;
+      const h = w / aspect;
+      const color = isSvg(def) ? S.current.colors[def.id] || rec.color : null;
+      const source = validColor(color) ? tinted(img, color, w, h) : img;
+      g.save();
+      g.translate(rec.x * W, rec.y * H);
+      g.rotate((rec.rot * Math.PI) / 180);
+      g.scale(1, stretch);
+      g.drawImage(source, -w / 2, -h / 2, w, h);
+      g.restore();
+    }
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92)); // Throws if the canvas was tainted, see below
+    if (!blob) throw new Error("Could not save the slide as a picture");
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), w: W, h: H };
+  }
+
+  // A minimal PDF: one page per picture, each page the picture's size in points
+  function makePdf(pages) {
+    const enc = new TextEncoder();
+    const parts = [];
+    const offsets = [];
+    let length = 0;
+    const add = (data) => {
+      const bytes = typeof data === "string" ? enc.encode(data) : data;
+      parts.push(bytes);
+      length += bytes.length;
+    };
+    const object = (n, body) => {
+      offsets[n] = length;
+      add(`${n} 0 obj\n`);
+      add(body);
+      add("\nendobj\n");
+    };
+    add("%PDF-1.4\n");
+    const kids = pages.map((_, i) => `${3 + i * 3} 0 R`).join(" ");
+    object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    object(2, `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+    pages.forEach((p, i) => {
+      const page = 3 + i * 3;
+      const ptW = 960;
+      const ptH = Math.round((ptW * p.h) / p.w);
+      const draw = `q ${ptW} 0 0 ${ptH} 0 0 cm /Im0 Do Q`;
+      object(page, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${ptW} ${ptH}] /Resources << /XObject << /Im0 ${page + 1} 0 R >> >> /Contents ${page + 2} 0 R >>`);
+      offsets[page + 1] = length;
+      add(`${page + 1} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`);
+      add(p.bytes);
+      add("\nendstream\nendobj\n");
+      object(page + 2, `<< /Length ${draw.length} >>\nstream\n${draw}\nendstream`);
+    });
+    const count = 3 + pages.length * 3;
+    const xref = length;
+    add(`xref\n0 ${count}\n0000000000 65535 f \n`);
+    for (let n = 1; n < count; n++) add(String(offsets[n]).padStart(10, "0") + " 00000 n \n");
+    add(`trailer\n<< /Size ${count} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: "application/pdf" });
+  }
+
+  exportBtn.addEventListener("click", async () => {
+    exportBtn.disabled = true;
+    try {
+      const pages = [];
+      for (const S of slides) pages.push(await slideToJpeg(S));
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(makePdf(pages));
+      link.download = "presentation.pdf";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    } catch (err) {
+      // A page opened straight from disk can't be read back as a picture, the live site can
+      console.error(err);
+      window.alert("The PDF couldn't be made. If this page is open from a file, try the live site instead.");
+    } finally {
+      exportBtn.disabled = false;
+    }
+  });
+
   // Present: the slide fills the screen, with the arrow keys moving through the slides, Escape leaves
   // The whole header goes full screen, it holds the slide, and nothing can be edited while it is
   const dock = document.querySelector(".dock");
-  presentBtn.addEventListener("click", () => {
+  // From the first slide, or from the one being looked at
+  function present(from) {
+    if (from !== undefined) show(from);
     if (dock.requestFullscreen) dock.requestFullscreen();
-  });
+  }
+  presentBtn.addEventListener("click", () => present(0));
+  presentCurrentBtn.addEventListener("click", () => present());
   document.addEventListener("fullscreenchange", () => {
     presenting = document.fullscreenElement === dock;
     if (presenting) {
@@ -914,6 +1094,20 @@
 
   // Turn the SLIDES list into slides with their sticker images
   slides = Object.entries(SLIDES).map(([folder, slide]) => buildSlide(folder, slide));
+
+  // The slide list for desktop: a number and a small live copy of each slide, pressing one opens it
+  slides.forEach((S, n) => {
+    S.item = document.createElement("button");
+    S.item.type = "button";
+    S.item.className = "slide-item";
+    S.item.setAttribute("aria-label", `Slide ${n + 1}: ${S.title}`);
+    const num = document.createElement("span");
+    num.className = "num";
+    num.textContent = n + 1;
+    S.item.append(num, S.thumbEl);
+    S.item.addEventListener("click", () => show(n));
+    sidebar.append(S.item);
+  });
 
   // Share each slide's data so everyone sees the same stickers, saved between visits
   // Dynamic import keeps this a plain script, so the page still works opened from disk
@@ -952,7 +1146,9 @@
     nav.hidden = false;
     lockBtn.hidden = false; // Still only seen on desktop, see .desktop-only
     presentBtn.hidden = false;
+    presentCurrentBtn.hidden = false;
     resetBtn.hidden = false;
+    exportBtn.hidden = false;
     tabsEl.hidden = false;
     clippy.hidden = false;
     show(0);

@@ -9,14 +9,25 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- Canvas stays locked at the top so scrolling the bank never moves it -->
-  <header class="dock">
-    <!-- Desktop only, beside the slide: freezes every slide for everyone so nothing can be selected, moved, added or removed -->
+  <!-- Desktop only, along the top left: the page's controls. Phones never see this bar, or the slide list below -->
+  <div class="toolbar" id="toolbar">
+    <!-- Downloads every slide as a PDF -->
+    <button type="button" id="export" class="desktop-only" aria-label="Export as PDF" title="Export as PDF" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h15l3 3v15H3z" fill="#2b5fa8" stroke="#16386b" stroke-width="1.2" stroke-linejoin="round"/><rect x="7" y="3.6" width="9" height="6" fill="#dfe6ee" stroke="#16386b" stroke-width="0.8"/><rect x="12.6" y="4.6" width="2" height="4" fill="#16386b"/><rect x="6" y="13" width="12" height="7.4" fill="#fff" stroke="#16386b" stroke-width="0.8"/><path d="M8 15.5h8M8 17.7h8" stroke="#7f9ac4" stroke-width="0.9"/></svg></button>
+    <!-- Same, from the slide being looked at -->
+    <button type="button" id="present-current" class="desktop-only" aria-label="Present from the current slide" title="Present from the current slide" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.5h18M4.5 3.5v11h15v-11M12 14.5v3M12 17.5l-3.5 3.5M12 17.5l3.5 3.5"/><path d="M7.5 7h4M7.5 9.5h4M7.5 12h4"/><rect x="13.5" y="6.5" width="3.5" height="3.5" fill="currentColor" stroke="none"/></svg></button>
+    <!-- Shows the slide full screen, arrow keys change slide -->
+    <button type="button" id="present" class="desktop-only" aria-label="Present from the first slide" title="Present from the first slide" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3.5h18M4.5 3.5v11h15v-11M12 14.5v3M12 17.5l-3.5 3.5M12 17.5l3.5 3.5"/><path d="M10.2 6.5v5l4-2.5z" fill="currentColor"/></svg></button>
+    <!-- Freezes every slide for everyone so nothing can be selected, moved, added or removed -->
     <button type="button" id="lock" class="desktop-only" aria-pressed="false" hidden>Lock</button>
-    <!-- Desktop only: shows the slide full screen, arrow keys change slide -->
-    <button type="button" id="present" class="desktop-only" hidden>Present</button>
-    <!-- Desktop only: puts every shape on every slide back in the bank, for everyone -->
+    <!-- Puts every shape on every slide back in the bank, for everyone -->
     <button type="button" id="reset" class="desktop-only" hidden>Reset</button>
+  </div>
+
+  <!-- Desktop only, down the left: a small live picture of every slide, filled in by script.js. Pressing one opens it -->
+  <aside class="sidebar" id="sidebar" aria-label="Slides"></aside>
+
+  <!-- Canvas stays locked at the top so scrolling the bank never moves it, on desktop it is the middle of the page -->
+  <header class="dock">
     <div class="stage" id="stage">
       <!-- Slides are added here by script.js, one per folder -->
       <!-- Selection outline and handles sit above the slide, so they aren't cropped at its edges -->

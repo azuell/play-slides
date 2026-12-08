@@ -362,7 +362,9 @@ body {
 .nav button,
 #lock,
 #present,
-#reset {
+#present-current,
+#reset,
+#export {
   min-width: 96px;
   min-height: 40px; /* Big enough to hit with a thumb */
   padding: 0 12px;
@@ -379,6 +381,8 @@ body {
   .nav button:hover:not(:disabled),
   #lock:hover,
   #present:hover,
+  #present-current:hover,
+  #export:hover:not(:disabled),
   #reset:hover:not(:disabled) {
     background: linear-gradient(var(--hot-top), var(--hot-bottom));
     border-color: var(--hot-line);
@@ -388,6 +392,8 @@ body {
 .nav button:active:not(:disabled),
 #lock:active,
 #present:active,
+#present-current:active,
+#export:active:not(:disabled),
 #reset:active:not(:disabled) {
   background: linear-gradient(var(--hot-bottom), var(--hot-top));
   border-color: var(--hot-line);
@@ -406,32 +412,118 @@ body {
   .desktop-only { display: block; }
   .desktop-only[hidden] { display: none; } /* Until script.js is ready */
 }
-/* Lock, Present and Reset sit in the space beside the slide, one under the other, against its left edge */
-#lock,
-#present,
-#reset {
-  position: absolute;
-  top: 12px;
-  right: calc(50% + min(320px, 50% - 12px) + 10px);
-  z-index: 3;
-}
-#present { top: 60px; }
-#reset { top: 108px; }
-#reset:disabled { color: var(--ink-faint); cursor: default; } /* Greyed out while the slides are locked */
-/* Not enough room beside the slide in a narrow window, so it sits over the slide's top left corner instead */
-@media (max-width: 900px) {
-  #lock,
-  #present,
-  #reset { right: auto; left: 22px; }
-  #lock { top: 22px; }
-  #present { top: 70px; }
-  #reset { top: 118px; }
-}
+#reset:disabled,
+#export:disabled { color: var(--ink-faint); cursor: default; } /* Greyed out while the slides are locked */
 /* Lock held down, in the same gold as a pressed button */
 #lock[aria-pressed="true"] {
   background: linear-gradient(var(--hot-bottom), var(--hot-top));
   border-color: var(--hot-line);
 }
+
+/* The toolbar and slide list only exist on desktop */
+.toolbar,
+.sidebar { display: none; }
+
+/* Desktop layout, like PowerPoint: buttons along the top left, small pictures of the slides down the left, the open slide in the middle */
+/* The bank, its tabs, the Previous and Next bar and Clippy are left out, the slide list does their job */
+@media (hover: hover) and (pointer: fine) {
+  body {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "toolbar toolbar"
+      "sidebar dock";
+  }
+  #tabs,
+  #banks,
+  .nav { display: none !important; }
+
+  .toolbar {
+    grid-area: toolbar;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    background: linear-gradient(var(--panel-top), var(--panel-bottom));
+    border-bottom: 1px solid var(--line);
+  }
+  .toolbar button { min-width: 84px; min-height: 36px; }
+
+  .sidebar {
+    grid-area: sidebar;
+    display: block;
+    overflow-y: auto;
+    padding: 10px 8px;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+  }
+
+  /* The slide fills whatever room is left, as large as fits and still 16 by 9 */
+  .dock {
+    grid-area: dock;
+    container-type: size;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .dock .stage {
+    max-width: none;
+    margin: 0;
+    width: min(100cqw, calc(100cqh * 16 / 9)); /* 16 / 9 is the slide's shape, as in .slide */
+  }
+
+  .clippy { display: none !important; } /* Clippy is for phones, the slide list and buttons are enough here */
+}
+
+/* One row in the slide list: its number, and a live copy of the slide */
+.slide-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 6px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  text-align: left;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.slide-item .num {
+  flex: none;
+  width: 14px;
+  padding-top: 2px;
+  text-align: right;
+}
+.slide-item:hover { border-color: var(--line); }
+/* The slide that is open, outlined in gold like PowerPoint's selected slide */
+.slide-item[aria-current="true"] {
+  background: var(--hot-top);
+  border-color: var(--hot-line);
+}
+.slide-thumb {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  aspect-ratio: 16 / 9; /* Keep in step with .slide */
+  overflow: hidden;
+  isolation: isolate;
+  background: #fff center / cover no-repeat;
+  border: 1px solid var(--line);
+}
+/* Shapes in the small copy, placed with the same percentages as the real slide so they shrink with it */
+.tpiece {
+  position: absolute;
+  height: auto;
+  pointer-events: none;
+  user-select: none;
+}
+
 /* Full screen, started by Present: just the slide, as large as fits, on black */
 .dock:fullscreen {
   display: flex;
@@ -448,9 +540,7 @@ body {
 .dock:fullscreen .slide {
   border: 0;
   box-shadow: none;
-}
-.dock:fullscreen .desktop-only { display: none; }
-/* While locked, nothing on the slide or in the bank looks grabbable */
+}/* While locked, nothing on the slide or in the bank looks grabbable */
 body.frozen .piece,
 body.frozen .thumb { cursor: default; }
 /* Slide title and number, shortened with an ellipsis if a long title won't fit between the buttons */
@@ -519,3 +609,19 @@ body.frozen .thumb { cursor: default; }
   pointer-events: none; /* Never blocks the drop onto the slide */
   opacity: 0.9;
 }
+
+/* The two present buttons carry a small easel icon beside the words, desktop only like the rest */
+@media (hover: hover) and (pointer: fine) {
+  #present:not([hidden]),
+  #present-current:not([hidden]),
+  #export:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+}
+#present svg,
+#present-current svg,
+#export svg { width: 20px; height: 20px; flex: none; }
+#present svg,
+#present-current svg { color: #c43e1c; }
+/* Icon-only buttons are narrower than the word buttons */
+#present,
+#present-current,
+#export { min-width: 48px; }
