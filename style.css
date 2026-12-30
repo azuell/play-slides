@@ -20,6 +20,9 @@ azuell 2026
   --slide: #fff;
   --shadow: #1e395b66;
   --sticker-shadow: #ffffff8c;
+  --sticker-outline: #7f7f7f;
+  --rotate-handle: #92d050;
+  --rotate-handle-outline: #4f8a2a;
 }
 
 * {
@@ -139,7 +142,6 @@ body {
   box-shadow: 0 1px 6px var(--shadow);
 }
 
-
 .stuck,
 .thumb {
   user-select: none;
@@ -150,7 +152,6 @@ body {
 
 .stuck {
   position: absolute;
-  height: auto;
   cursor: grab;
   touch-action: none;
 }
@@ -163,8 +164,103 @@ body {
 
 .selection {
   position: absolute;
-  border: 1px solid var(--select);
-  box-shadow: 0 0 0 1px var(--sticker-shadow);
+  border: 1px dashed var(--sticker-outline);
+}
+
+.selection::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: -24px;
+  width: 1px;
+  height: 24px;
+  background: var(--sticker-outline);
+}
+
+.handle {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  transform: translate(-50%, -50%);
+  background: var(--slide);
+  border: 1px solid var(--sticker-outline);
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.handle::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+}
+
+.nw, .ne, .sw, .se, .rotate {
+  border-radius: 50%;
+}
+
+.nw {
+  left: -0.5px;
+  top: -0.5px;
+}
+
+.n {
+  left: 50%;
+  top: -0.5px;
+}
+
+.ne {
+  left: calc(100% + 0.5px);
+  top: -0.5px;
+}
+
+.w {
+  left: -0.5px;
+  top: 50%;
+}
+
+.e {
+  left: calc(100% + 0.5px);
+  top: 50%;
+}
+
+.sw {
+  left: -0.5px;
+  top: calc(100% + 0.5px);
+}
+
+.s {
+  left: 50%;
+  top: calc(100% + 0.5px);
+}
+
+.se {
+  left: calc(100% + 0.5px);
+  top: calc(100% + 0.5px);
+}
+
+.nw, .se {
+  cursor: nwse-resize;
+}
+
+.ne, .sw {
+  cursor: nesw-resize;
+}
+
+.n, .s {
+  cursor: ns-resize;
+}
+
+.e, .w {
+  cursor: ew-resize;
+}
+
+.rotate {
+  left: 50%;
+  top: -24px;
+  background: var(--rotate-handle);
+  border-color: var(--rotate-handle-outline);
+  cursor: grab;
 }
 
 .nav {
@@ -287,7 +383,6 @@ body {
   height: auto;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  opacity: 0.9;
 }
 
 .control-page {

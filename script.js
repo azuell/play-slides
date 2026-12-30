@@ -5,6 +5,7 @@
 
   // Sizing
   const SIZE = 22;              // Sticker size as % of slide width
+  const MIN_SIZE = 15;          // Smallest sticker size
   const SLIDE_RATIO = 16 / 9;
 
   // Timing
@@ -14,6 +15,13 @@
 
   // Threshold
   const HOLD_SLOP = 8;          // How far finger move during press in px
+
+  // Sticker control
+  const HANDLES = {
+    nw: [-1, -1],  n: [0, -1],  ne: [1, -1],
+    w:  [-1, 0],                e:  [1, 0],
+    sw: [-1, 1],   s: [0, 1],   se: [1, 1],
+  };
 
   // Page elements
   const canvas = document.getElementById("canvas");
@@ -55,6 +63,20 @@
   selection.className = "selection";
   selection.hidden = true;
   overlay.append(selection);
+
+  // Resize handles
+  for (const [name, [hx, hy]] of Object.entries(HANDLES)) {
+    const handle = document.createElement("div");
+    handle.className = `handle ${name}`;
+    handle.addEventListener("pointerdown", (e) => startResize(e, hx, hy));
+    selection.append(handle);
+  }
+
+  // Rotate handle
+  const rotateHandle = document.createElement("div");
+  rotateHandle.className = "handle rotate";
+  selection.append(rotateHandle);
+  rotateHandle.addEventListener("pointerdown", startRotate);
 
   // ----- SLIDE -----
 
@@ -179,7 +201,6 @@
       const {stuck} = S.parts[selectedId];
       selection.hidden = false;
       placeAt(selection, selectedRecord, stuck);
-      selection.style.aspectRatio = aspectOf(stuck);
     } else {
       selection.hidden = true;
     }
@@ -390,7 +411,7 @@
 
   // Grab sticker from bank to place on slide
   function liftFromBank(startEvent, pos, S, sticker) {
-    const {slot} = S.parts[sticker.id];
+    const {slot, thumb} = S.parts[sticker.id];
 
     // Create ghost sticker to drag around
     const ghost = document.createElement("img");
@@ -428,11 +449,15 @@
         }
 
         // Place in slide
+        const w = widthOf(thumb) /100;
         write(S, sticker.id, {
           on: true,
           x: clamp((ev.clientX - rect.left) / rect.width, 0, 1),
           y: clamp((ev.clientY - rect.top) / rect.height, 0, 1),
           z: topZ(S) + 1,
+          w,
+          h: (w * SLIDE_RATIO) / aspectOf(thumb),
+          rot: 0,
         });
 
         if(S === slides[active]) {
@@ -495,6 +520,100 @@
     });
   }
 
+  // Rotate selected sticker
+  function startRotate(e) {
+    if (locked || e.button > 0 || !selectedId) {
+      return;
+    }
+
+    const S = slides[active];
+    const id = selectedId;
+    const start = S.current.stickers[id];
+    if (!start || !start.on) {
+      return;
+    }
+    e.preventDefault();
+
+    // Sticker centre
+    const rect = S.el.getBoundingClientRect();
+    const cx = rect.left + start.x * rect.width;
+    const cy = rect.top + start.y * rect.height;
+
+    // Angle from centre to handle
+    const a0 = Math.atan2(e.clientY - cy, e.clientX - cx);
+    const record = {...start};
+
+    dragSticker(e, S, id, start, record, (ev) => {
+      const a = Math.atan2(ev.clientY - cy, ev.clientX - cx);
+      record.rot = (start.rot || 0) + ((a- a0) * 180) / Math.PI;
+    })
+  }
+
+  // Resize selected sticker
+  function startResize(e, hx, hy) {
+    if (locked || e.button > 0 || !selectedId) {
+      return;
+    }
+
+    const S = slides[active];
+    const id = selectedId;
+    const start = S.current.stickers[id];
+    if (!start || !start.on) {
+      return;
+    }
+    e.preventDefault();
+
+    const {stuck} = S.parts[id];
+    const rect = S.el.getBoundingClientRect();
+
+    // Starting size
+    const w0 = (start.w || widthOf(stuck) / 100) * rect.width;
+    const h0 = (start.h || (start.w || widthOf(stuck) / 100) * SLIDE_RATIO / aspectOf(stuck)) * rect.height;
+
+    const rad = ((start.rot || 0) * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const toScreen = (u, v) => [u * cos - v * sin, u * sin + v * cos];
+
+    // Fixed point opposite
+    const [ox, oy] = toScreen((-hx * w0) / 2, (-hy * h0) / 2);
+    const ax = rect.left + start.x * rect.width + ox;
+    const ay = rect.top + start.y * rect.height + oy;
+
+    const record = {...start};
+
+    dragSticker(e, S, id, start, record, (ev) => {
+      // Keep pointer within slide
+      const px = clamp(ev.clientX, rect.left, rect.right);
+      const py = clamp(ev.clientY, rect.top, rect.bottom);
+
+      const dx = px - ax;
+      const dy = py - ay;
+
+      const du = dx * cos + dy * sin;
+      const dv = dy * cos - dx * sin;
+
+      let w = w0;
+      let h = h0;
+      if (hx && hy) {
+        const grow = (hx * du * w0 + hy * dv * h0) / (w0 * w0 + h0 * h0);
+        const s = Math.max(MIN_SIZE / Math.min(w0, h0), grow);
+        w = w0 * s;
+        h = h0 * s;
+      } else if (hx) {
+        w = Math.max(MIN_SIZE, hx * du);
+      } else {
+        h = Math.max(MIN_SIZE, hy * dv);
+      }
+
+      const [cx, cy] = toScreen((hx * w) / 2, (hy * h) / 2);
+      record.x = clamp((ax + cx - rect.left) / rect.width, 0, 1);
+      record.y = clamp((ay + cy - rect.top) / rect.height, 0, 1);
+      record.w = w / rect.width;
+      record.h = h / rect.height;
+    });
+  }
+
   // Remove outline when pressed elsewhere
   document.addEventListener("pointerdown", (e) => {
     if (!selectedId || e.target.closest(".stuck, .selection")) {
@@ -524,10 +643,14 @@
 
   // Move element to record
   function placeAt(el, record, stuck) {
+    const w = record.w || widthOf(stuck) / 100;
+    const h = record.h || (w * SLIDE_RATIO) / aspectOf(stuck);
+    const rot = record.rot || 0;
     el.style.left = record.x * 100 + "%";
     el.style.top = record.y * 100 + "%";
-    el.style.width = widthOf(stuck) + "%";
-    el.style.transform = "translate(-50%, -50%)";
+    el.style.width = w * 100 + "%";
+    el.style.height = h * 100 + "%";
+    el.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
   }
 
   // ----- NAVIGATION ----
