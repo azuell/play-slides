@@ -44,6 +44,9 @@ body {
   color: var(--ink);
   font-family: system-ui, sans-serif;
   -webkit-tap-highlight-color: transparent;
+  -user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .dock {

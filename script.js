@@ -134,9 +134,10 @@
       stuck.className = "stuck";
       stuck.src = sticker.src;
       stuck.draggable = false;
+      stuck.addEventListener("contextmenu", (e) => e.preventDefault());
       stuck.addEventListener("pointerdown", (e) => startMove(e, S, sticker.id));
       stuck.addEventListener("load", () => render(S));
-
+      
       S.parts[sticker.id] = {slot, stuck, thumb};
     }
 
