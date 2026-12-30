@@ -351,9 +351,6 @@
 
   // Let go of sticker
   function deselect() {
-    if (!selectedId) {
-      return;
-    }
     clearTimeout(idleTimer);
     selectedId = null;
     const S = slides[active];
@@ -717,12 +714,16 @@
   window.addEventListener("pointerdown", stillHere);
   window.addEventListener("pointermove", stillHere);
 
-  // Page hidden, lose sticker claim
+  // Page hidden or shown, lose sticker claim
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      deselect();
-      render(slides[active]);
-    }
+    deselect();
+    render(slides[active]);
+  });
+
+  // Connection restored, lose sticker claim
+  window.addEventListener("online", () => {
+    deselect();
+    render(slides[active]);
   });
 
   // Return sticker location, including if in motion
