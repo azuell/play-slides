@@ -115,6 +115,33 @@ body {
   border-color: var(--line);
 }
 
+.settings {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 12px;
+}
+
+.settings[hidden] {
+  display: none;
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#colour {
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+}
+
 #banks {
   flex: 1;
   min-height: 0;
@@ -261,6 +288,16 @@ body {
   background: var(--rotate-handle);
   border-color: var(--rotate-handle-outline);
   cursor: grab;
+}
+
+.lockbox {
+  position: absolute;
+  border: 2px dashed var(--editor);
+  pointer-events: none;
+}
+
+.stuck.taken {
+  cursor: not-allowed;
 }
 
 .nav {

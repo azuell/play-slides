@@ -16,6 +16,8 @@
   // Threshold
   const HOLD_SLOP = 8;          // How far finger move during press in px
 
+  const SETTINGS = "Settings";
+
   // Sticker control
   const HANDLES = {
     nw: [-1, -1],  n: [0, -1],  ne: [1, -1],
@@ -32,6 +34,8 @@
   const prevBtn = document.getElementById("prev");
   const nextBtn = document.getElementById("next");
   const caption = document.getElementById("caption");
+  const settingsEl = document.getElementById("settings");
+  const colourInput = document.getElementById("colour");
 
   // State management
   let slides = [];
@@ -41,6 +45,7 @@
   let lastWrite = 0;          // When dragging 
   let lifted = false;         // Stop bank scrolling mid sticker drag
   let locked = false;         // Slide locking, set from control
+  let myColour = "";          // Colour others see when editing sticker
 
   // ----- STICKER BEHAVIOUR -----
 
@@ -86,7 +91,7 @@
     const S = {
       folder,
       title,
-      tabNames: Object.keys(groups),
+      tabNames: [...Object.keys(groups), SETTINGS],
       tab: 0, // Currently open tab
       stickers: Object.values(groups).flatMap((list, tab) =>
         list.map((file) => ({
@@ -98,6 +103,8 @@
       parts: {},
       current: {stickers: {}},
       handle: null,
+      everyone: [],
+      lockBoxes: {},
     };
 
     S.el = document.createElement("div");
@@ -111,7 +118,7 @@
     // Grid of stickers for open tab
     S.bankEl = document.createElement("div");
     S.bankEl.hidden = true;
-    S.grids = S.tabNames.map((name, t) => {
+    S.grids = Object.keys(groups).map((name, t) => {
       const grid = document.createElement("div");
       grid.className = "bank";
       grid.hidden = t !== S.tab;
@@ -163,26 +170,59 @@
     caption.textContent = `${slides[active].title} (${active + 1}/${slides.length})`;
     prevBtn.disabled = active === 0;
     nextBtn.disabled = active === slides.length - 1;
+    slides[active].tab = 0;
+    banks.scrollTop = 0;
     buildTabs(slides[active]);
-    render(slides[active]);
+    slides.forEach((S) => render(S));
   }
 
   // Make slide match data
   function render(S) {
     const isActive = S === slides[active];
 
+    // Two people selected same sticker
+    if (isActive && selectedId) {
+      const other = editorOf(S, selectedId);
+      const me = S.everyone.find((person) => person.isMe);
+      if (other && me && other.pid < me.pid) {
+        drag = null;
+        deselect();
+      }
+    }
+
     // Stickers on the canvas
     for (const sticker of S.stickers) {
       const {slot, stuck} = S.parts[sticker.id];
       const record = recordFor(S, sticker.id);
       const on = Boolean(record && record.on);
+
+      // Outline stickers others are using
+      const editor = on ? editorOf(S, sticker.id) : undefined;
+      stuck.classList.toggle("taken", Boolean(editor));
+
+      let box = S.lockBoxes[sticker.id];
+      if (editor && isActive) {
+        if (!box) {
+          box = document.createElement("div");
+          box.className = "lockbox";
+          S.el.append(box);
+          S.lockBoxes[sticker.id] = box;
+        }
+        box.hidden = false;
+        box.style.setProperty("--editor", editor.presence.colour || editor.color);
+        placeAt(box, record, stuck);
+        box.style.zIndex = record.z * 2 + 1;
+      } else if (box) {
+        box.hidden = true;
+      }
+
       slot.classList.toggle("empty", on); // Fades bank thumbnail copy
       if (on) {
         if (stuck.parentNode !== S.el) {
           S.el.append(stuck);
         }
         placeAt(stuck, record, stuck);
-        stuck.style.zIndex = record.z;
+        stuck.style.zIndex = record.z * 2;
       } else {
         stuck.remove();
         if (isActive && selectedId === sticker.id) {
@@ -267,6 +307,9 @@
       grid.hidden = !isOpen;
     });
 
+    // Always have settings
+    settingsEl.hidden = S.tabNames[index] !== SETTINGS;
+
     // Mark only the open tabs tab as selected
     const buttons = [...tabsEl.children];
     buttons.forEach((btn, t) => {
@@ -295,12 +338,24 @@
 
   // Pick up sticker
   function select(S, id) {
+    if (editorOf(S, id)) {
+      return false;
+    }
     selectedId = id;
+    S.handle.setMyPresence({sticker: id, colour: myColour});
+    return true;
   }
 
   // Let go of sticker
   function deselect() {
+    if (!selectedId) {
+      return;
+    }
     selectedId = null;
+    const S = slides[active];
+    if (S.handle) {
+      S.handle.setMyPresence({sticker: null, colour: myColour});
+    }
   }
 
   // Share dragged stickers live position
@@ -355,9 +410,14 @@
 
   // Remove sticker from slide
   function returnToBank(S, id) {
+    if (editorOf(S, id)) {
+      return;
+    }
+
     if (selectedId === id) {
       deselect();
     }
+
     write(S, id, {on: false});
     render(S);
   }
@@ -475,6 +535,9 @@
     render(S);
     track(e, {
       move: (ev) => {
+        if (!drag) {
+          return;
+        }
         apply(ev);
         drag.dirty = true;
         render(S);
@@ -504,7 +567,11 @@
       return;
     }
     e.preventDefault();
-    select(S, id);
+
+    // Check no one else editing it
+    if (!select(S, id)) {
+      return;
+    };
 
     // Set up outline for drag
     const rect = S.el.getBoundingClientRect();
@@ -659,21 +726,35 @@
     el.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
   }
 
+  // ----- MULTIPLAYER -----
+
+  // Whos editing a sticker
+  function editorOf(S, id) {
+    return S.everyone.find((person) => !person.isMe && person.presence && person.presence.sticker === id);
+  }
+
+  // Colour inputs 
+  function toHex(colour) {
+    const ctx = document.createElement("canvas").getContext("2d");
+    ctx.fillStyle = colour;
+    return ctx.fillStyle;
+  }
+
   // ----- NAVIGATION ----
 
   prevBtn.addEventListener("click", () => showSlide(active - 1));
   nextBtn.addEventListener("click", () => showSlide(active + 1));
 
   // Gold while pressed, from finger or mouse down until it lifts
-for (const btn of [prevBtn, nextBtn]) {
-  btn.addEventListener("pointerdown", () => btn.classList.add("pressed"));
-}
-const unpress = () => {
-  prevBtn.classList.remove("pressed");
-  nextBtn.classList.remove("pressed");
-};
-window.addEventListener("pointerup", unpress);
-window.addEventListener("pointercancel", unpress);
+  for (const btn of [prevBtn, nextBtn]) {
+    btn.addEventListener("pointerdown", () => btn.classList.add("pressed"));
+  }
+  const unpress = () => {
+    prevBtn.classList.remove("pressed");
+    nextBtn.classList.remove("pressed");
+  };
+  window.addEventListener("pointerup", unpress);
+  window.addEventListener("pointercancel", unpress);
 
   // ----- PLAY HTML -----
   
@@ -681,8 +762,10 @@ window.addEventListener("pointercancel", unpress);
     for (const S of slides) {
       S.handle = playhtml.register(S.el, {
         defaultData: {stickers: {}},
-        update: ({data}) => {
+        defaultPresence: {sticker: null, colour: null},
+        update: ({data, everyone}) => {
           S.current = data && data.stickers ? {stickers: data.stickers} : {stickers: {}};
+          S.everyone = everyone || [];
           render(S);
         },
       });
@@ -690,6 +773,20 @@ window.addEventListener("pointercancel", unpress);
 
     playhtml.init({room: "play-slides"});
     await playhtml.ready;
+
+    // Your colour
+    myColour = toHex(playhtml.people.me.color);
+    colourInput.value = myColour;
+
+    colourInput.addEventListener("change", () => {
+      myColour = colourInput.value;
+      playhtml.people.me.color = myColour;
+
+      // Already editing something
+      if (selectedId) {
+        slides[active].handle.setMyPresence({sticker: selectedId, colour: myColour});
+      }
+    });
 
     const lock = playhtml.createPageData("lock", {locked: false});
     const applyLock = (data) => {
