@@ -289,3 +289,14 @@ body {
   pointer-events: none;
   opacity: 0.9;
 }
+
+.control-page {
+  justify-content: center;
+  align-items: center;
+}
+
+.control-page .nav {
+  padding: 10px;
+  background: none;
+  border: 0;
+}

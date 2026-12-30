@@ -15,23 +15,6 @@
   // Threshold
   const HOLD_SLOP = 8;          // How far finger move during press in px
 
-  const SLIDES = {
-    "slide-1": {
-      title: "Intro",
-      background: "background.jpg",
-      files: {
-        "Picture": [],
-        "Text": [],
-      },
-    },
-    "slide-2": {
-      title: "Cats",
-      files: {
-        "Picture": ["Business-Cat.jpg", "Nyan2.gif", "Epic-LongBattle.jpg", "Longcat_is_loooooooooong.jpg"],
-      },
-    }
-  }
-
   // Page elements
   const canvas = document.getElementById("canvas");
   const overlay = document.getElementById("overlay");
@@ -49,6 +32,7 @@
   let drag = null;            // Mid drag position
   let lastWrite = 0;          // When dragging 
   let lifted = false;         // Stop bank scrolling mid sticker drag
+  let locked = false;         // Slide locking, set from control
 
   // ----- STICKER BEHAVIOUR -----
 
@@ -96,7 +80,7 @@
 
     S.el = document.createElement("div");
     S.el.className = "slide";
-    S.el.id = "slide-" + folder.replace(/[^\w-]/g, "_");  // Unique id for playhtml
+    S.el.id = slideId(folder);
     S.el.hidden = true;
     if (background) {
       S.el.style.backgroundImage = `url("stickers/${encodeURIComponent(folder)}/${encodeURIComponent(background)}")`;
@@ -359,6 +343,10 @@
 
   // Press sticker in bank
   function startBankDrag(e, S, sticker) {
+    if (locked) {
+      return;
+    }
+
     if (e.button > 0) {
       return;
     }
@@ -477,6 +465,10 @@
 
   // Press a sticker already on the slide
   function startMove(e, S, id) {
+    if (locked) {
+      return;
+    }
+
     if (e.button > 0) {
       return;
     }
@@ -554,7 +546,7 @@
 
   // ----- PLAY HTML -----
   
-  import("https://unpkg.com/playhtml@latest").then(({playhtml}) => {
+  import("https://unpkg.com/playhtml@latest").then(async ({playhtml}) => {
     for (const S of slides) {
       S.handle = playhtml.register(S.el, {
         defaultData: {stickers: {}},
@@ -565,10 +557,24 @@
       });
     }
 
+    playhtml.init({room: "play-slides"});
+    await playhtml.ready;
+
+    const lock = playhtml.createPageData("lock", {locked: false});
+    const applyLock = (data) => {
+      locked = data.locked;
+      document.body.classList.toggle("locked", locked);
+      if (locked) {
+        deselect();
+        render(slides[active]);
+      }
+    };
+    applyLock(lock.getData());
+    lock.onUpdate(applyLock);
+
     nav.hidden = false;
     tabsEl.hidden = false;
     showSlide(0);
-    playhtml.init();
   });
 
 })();
