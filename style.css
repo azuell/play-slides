@@ -1,132 +1,124 @@
-/* Look and layout for the communal slide editor, built for phones */
+/*
+azuell 2026
+*/
 
-/* Colours in one place so the whole page can be restyled from here */
+
+/* Colours */
 :root {
-  /* PowerPoint 2010 "Blue" look */
-  --page: #aec3df; /* Workspace behind the slide */
-  --panel: #dbe6f4; /* Ribbon-like pane that holds the bank */
-  --panel-top: #e9f0fa; /* Top and bottom of the status-bar style gradient on the nav bar and its buttons */
+  --page: #aec3df;
+  --panel: #dbe6f4;
+  --panel-top: #e9f0fa;
   --panel-bottom: #cddcf0;
   --line: #8aaad6;
   --line-faint: #b9cde8;
   --ink: #1e395b;
-  --select: #5c80b8; /* Selection outline and handle borders */
-  --rotate-fill: #92d36e; /* PowerPoint's green rotate handle */
-  --rotate-line: #3f8a2a;
-  --danger-top: #e5553c; /* Red of PowerPoint 2010's close button, used by the delete button */
-  --danger-bottom: #c0341d;
-  --danger-line: #8e2314;
-  --bubble: #ffffcc; /* Clippy's speech bubble, as in the old Office assistant */
-  --bubble-ink: #1a1a1a;
-  --ink-faint: #8fa1ba; /* Disabled text */
-  --hot-top: #fff7d6; /* Gold highlight for hover and the sticker being carried */
+  --ink-faint: #8fa1ba;
+  --select: #5c80b8;
+  --hot-top: #fff7d6;
   --hot-bottom: #ffdc7a;
   --hot-line: #e8b94a;
+  --slide: #fff;
+  --shadow: #1e395b66;
+  --sticker-shadow: #ffffff8c;
 }
 
-/* Count padding and borders in widths so sizes add up */
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-/* Stop pull-to-refresh and bounce from moving the page */
-/* Hidden here so the body below crops its own contents instead of passing its overflow up to the page */
 html {
   overflow: hidden;
   overscroll-behavior: none;
 }
 
-/* Fixed-height frame: canvas on top, nav at the bottom, only the bank scrolls */
 body {
   margin: 0;
   height: 100vh;
-  height: 100dvh; /* Follows the phone's address bar so nothing hides behind it, 100vh above is the fallback */
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  overflow: clip; /* Crops anything hanging off the edge, like a sticker's handles, so page scrollbars can't flash up */
+  overflow: clip;
   overscroll-behavior: none;
   background: var(--page);
   color: var(--ink);
   font-family: system-ui, sans-serif;
-  -webkit-tap-highlight-color: transparent; /* No grey flash when tapping on phones */
+  -webkit-tap-highlight-color: transparent;
 }
 
-/* Canvas area, locked at the top so scrolling the bank never moves it */
 .dock {
   flex: none;
   position: relative;
-  z-index: 2; /* Above the bank so handles hanging below the slide aren't covered */
+  z-index: 2;
   padding: 12px;
   background: var(--page);
 }
 
-/* Ribbon-style tabs above the bank, the open one joins the panel below like PowerPoint 2010's */
 .tabs {
   flex: none;
   display: flex;
-  align-items: stretch; /* Tabs all as tall as the tallest, so a wrapped name doesn't leave the others shorter */
+  align-items: stretch;
   gap: 2px;
-  padding: 6px max(12px, calc((100% - 640px) / 2)) 0; /* Lines the first tab up with the slide's edge on wide screens */
+  padding: 6px max(12px, calc((100% - 640px) / 2)) 0;
   background: linear-gradient(var(--panel-top), var(--panel-bottom));
-  box-shadow: inset 0 -1px 0 var(--line); /* Line under the tabs, which the open tab covers */
-  overflow-x: auto; /* Scrolls sideways if there are more tabs than fit */
+  box-shadow: inset 0 -1px 0 var(--line);
+  overflow-x: auto;
   scrollbar-width: none;
 }
-.tabs::-webkit-scrollbar { display: none; }
-/* Lets the hidden attribute win over the display set above */
-.tabs[hidden] { display: none; }
+
+.tabs::-webkit-scrollbar {
+  display: none;
+} 
+
+.tabs[hidden] {
+  display: none;
+}
+
 .tab {
   flex: none;
   display: flex;
-  flex-direction: column; /* Icon above the name, like the ribbon's big buttons */
+  flex-direction: column;
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
-  width: 92px; /* Every tab the same width, a longer name wraps onto a second line */
-  min-height: 34px; /* Big enough to hit with a thumb */
+  width: 92px;
+  min-height: 34px;
   padding: 4px 6px 3px;
   text-align: center;
   font: inherit;
-  line-height: 1.25; /* After font, which would reset it */
+  line-height: 1.25;
   color: var(--ink);
   background: transparent;
   border: 1px solid transparent;
   border-bottom: 0;
   border-radius: 4px 4px 0 0;
   cursor: pointer;
-  touch-action: manipulation; /* Stops double-tap zoom swallowing quick taps */
+  touch-action: manipulation;
 }
+
 .tab-icon {
   height: 30px;
-  width: auto; /* The pictures are wider than tall, so they keep their own shape */
+  width: auto;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
 }
-.tab[aria-selected="true"] {
-  background: var(--panel); /* Same as the bank below, so the two look joined */
+
+.tab.selected {
+  background: var(--panel);
   border-color: var(--line);
 }
-/* Hover only where there is a real pointer, so a tap on a phone doesn't leave the tab stuck lit */
-@media (hover: hover) {
-  .tab[aria-selected="false"]:hover {
-    background: var(--panel-top);
-    border-color: var(--line-faint);
-    box-shadow: inset 0 -1px 0 var(--line); /* Keeps the line under the tabs, so only the open tab looks joined to the panel */
-  }
-}
 
-/* The only part of the page that scrolls */
 #banks {
   flex: 1;
   min-height: 0;
-  overflow-y: auto; /* Scrollbar only appears when there are more stickers than fit */
+  overflow-y: auto;
   overflow-x: hidden;
-  overscroll-behavior: contain; /* Reaching the end doesn't start scrolling the page */
+  overscroll-behavior: contain;
   background: var(--panel);
 }
 
-/* Centres the slide and stops it getting huge on wide screens */
-.stage {
+.canvas {
   position: relative;
   width: 100%;
   max-width: 640px;
@@ -136,16 +128,16 @@ body {
 .slide {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9; /* Keep in step with SLIDE_RATIO in script.js */
-  overflow: hidden; /* Stickers hanging off the edge are cropped like a real slide */
-  isolation: isolate; /* Sticker layers stay inside the slide, never over the handles or the page */
-  background: #fff center / cover no-repeat; /* A background image fills the slide, cropping whatever doesn't fit */
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--slide) center / cover no-repeat;
   border: 1px solid var(--line);
-  box-shadow: 0 1px 6px rgba(30, 57, 91, 0.4); /* Soft shadow lifts the slide off the workspace, as in PowerPoint */
+  box-shadow: 0 1px 6px var(--shadow);
 }
 
-/* Stops text selection and image menus interrupting a drag, on both sticker copies */
-.piece,
+
+.stuck,
 .thumb {
   user-select: none;
   -webkit-user-select: none;
@@ -153,395 +145,75 @@ body {
   -webkit-user-drag: none;
 }
 
-/* Sticker on the slide */
-.piece {
+.stuck {
   position: absolute;
   height: auto;
   cursor: grab;
-  touch-action: none; /* Dragging moves the sticker instead of scrolling the page */
+  touch-action: none;
 }
 
-/* Sits over the slide without clipping, so handles at the edge stay visible */
 .overlay {
   position: absolute;
   inset: 0;
-  pointer-events: none; /* Touches fall through to the stickers underneath */
+  pointer-events: none;
 }
 
-/* Small colour window opened from a bank shape */
-.picker {
-  position: fixed;
-  z-index: 50;
-  padding: 5px;
-  display: grid;
-  grid-template-columns: repeat(4, 20px); /* Four across and three down, a small square */
-  gap: 3px;
-  background: linear-gradient(var(--panel-top), var(--panel-bottom));
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
-}
-.picker[hidden] { display: none; }
-.swatch {
-  position: relative;
-  box-sizing: border-box;
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid rgba(255, 255, 255, 0.7); /* Pale edge like the ribbon's colour tiles */
-  outline: 1px solid var(--line);
-  border-radius: 0;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.swatch.on { outline: 2px solid var(--select); outline-offset: 1px; }
-@media (hover: hover) {
-  .swatch:hover { outline: 2px solid var(--hot-line, #e8a800); outline-offset: 1px; }
-}
-
-/* Sticker someone else is editing: can't be picked up until they let go */
-.piece.locked { cursor: not-allowed; }
-
-/* Outline in the editor's random colour over a sticker someone else is editing, no handles */
-.lockbox {
-  position: absolute;
-  border: 2px solid var(--lock, #e03030);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55); /* Same pale edge as the selection so it shows on dark backgrounds */
-}
-.lockbox[hidden] { display: none; }
-
-/* Outline around the selected sticker, with a line up to the rotate handle */
 .selection {
   position: absolute;
   border: 1px solid var(--select);
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.55); /* Pale edge so the outline still shows on dark backgrounds */
-}
-.selection::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: calc(var(--gap, 26px) * -1); /* --gap is set by script.js, shorter when there is little room above */
-  width: 1px;
-  height: var(--gap, 26px);
-  background: var(--rotate-line);
+  box-shadow: 0 0 0 1px var(--sticker-shadow);
 }
 
-/* Small handles like PowerPoint's: circles on the corners, squares on the sides */
-/* 13px with a 1px border so the centre lands on the outline's line */
-.handle {
-  position: absolute;
-  width: 13px;
-  height: 13px;
-  padding: 0;
-  color: var(--ink);
-  background: #fff;
-  border: 1px solid var(--select);
-  pointer-events: auto; /* Tappable even though the overlay isn't */
-  touch-action: none; /* Dragging a handle resizes instead of scrolling */
-  cursor: pointer;
-}
-/* Invisible extra area so the small handle is easy to hit with a finger */
-.handle::before {
-  content: "";
-  position: absolute;
-  inset: -10px;
-}
-.handle.ne, .handle.se, .handle.sw, .handle.rotate, .handle.remove { border-radius: 50%; }
-.handle.n { top: -7px; left: calc(50% - 6.5px); cursor: ns-resize; }
-.handle.s { bottom: -7px; left: calc(50% - 6.5px); cursor: ns-resize; }
-.handle.e { right: -7px; top: calc(50% - 6.5px); cursor: ew-resize; }
-.handle.w { left: -7px; top: calc(50% - 6.5px); cursor: ew-resize; }
-.handle.ne { top: -7px; right: -7px; cursor: nesw-resize; }
-.handle.se { bottom: -7px; right: -7px; cursor: nwse-resize; }
-.handle.sw { bottom: -7px; left: -7px; cursor: nesw-resize; }
-/* Green, always on the top edge, its centre --gap above the line */
-.handle.rotate {
-  top: calc(-7px - var(--gap, 26px));
-  left: calc(50% - 6.5px);
-  background: var(--rotate-fill);
-  border-color: var(--rotate-line);
-  cursor: grab;
-}
-/* Side handles hide on small stickers, where they would sit on top of their neighbours */
-.selection.narrow .handle.n, .selection.narrow .handle.s,
-.selection.short .handle.e, .selection.short .handle.w { display: none; }
-/* Delete button on the top-left corner, the same size as the handles and filled with PowerPoint 2010's close-button red */
-.handle.remove {
-  top: -7px;
-  left: -7px;
-  display: grid;
-  place-items: center;
-  color: #fff;
-  background: linear-gradient(var(--danger-top), var(--danger-bottom));
-  border-color: var(--danger-line);
-}
-.handle svg {
-  width: 9px;
-  height: 9px;
-  stroke-width: 2.4; /* Thicker than the icon's own so the small cross stays easy to see */
-}
-
-/* Clippy and his speech bubble, between the bank and the Previous and Next bar */
-.clippy {
-  flex: none;
-  display: flex;
-  align-items: center;
-  gap: 14px; /* Room for the bubble's tail */
-  padding: 6px max(12px, calc((100% - 640px) / 2)); /* Lines up with the slide's edges on wide screens */
-  background: var(--panel);
-  border-top: 1px solid var(--line-faint);
-}
-/* Lets the hidden attribute win over the display set above */
-.clippy[hidden] { display: none; }
-.clippy-icon {
-  flex: none;
-  width: 57px; /* Whole pixels, so the bubble beside him starts exactly on a pixel edge */
-  height: 52px;
-  object-fit: contain;
-  user-select: none;
-  -webkit-user-select: none;
-  -webkit-user-drag: none;
-}
-/* Pale yellow bubble with a thin dark edge, its tail pointing back at Clippy */
-.speech {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  align-items: center; /* Short tips sit in the middle of the bubble */
-  height: 66px; /* Three 16px lines plus padding, so it is the same size on every slide, and an even number so the tail lands on a pixel */
-  margin: 0;
-  padding: 9px 12px;
-  color: var(--bubble-ink);
-  background: var(--bubble);
-  border-radius: 8px;
-  box-shadow: 0 0 0 1px var(--bubble-ink); /* The outline, drawn like the tail's edges so every side has the same weight, a border would snap to whole pixels */
-  font-size: 13px;
-  line-height: 16px;
-}
-/* A tip longer than three lines ends in an ellipsis rather than growing the bubble, keep the 3 in step with the height above */
-.speech-text {
-  flex: 1;
-  min-width: 0;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
-}
-/* Tail pointing back at Clippy: yellow fill that hides the outline where it joins, and two stroked edges the same weight as the outline */
-.speech-tail {
-  position: absolute;
-  left: -12px; /* Its drawing is 12 wide, so the tail's base meets the bubble's outline */
-  top: calc(50% - 10px);
-  width: 14px;
-  height: 20px;
-  overflow: visible;
-}
-/* Reaches 1.5px into the bubble, so the outline's soft edge can't show through as a faint line at the join */
-.tail-fill { fill: var(--bubble); }
-.tail-edge {
-  fill: none;
-  stroke: var(--bubble-ink);
-  stroke-width: 1;
-  stroke-linejoin: miter;
-}
-
-/* Previous and Next bar, locked at the bottom of the frame */
 .nav {
   flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px max(12px, calc((100% - 640px) / 2)); /* Lines the buttons up with the slide's edges on wide screens */
+  padding: 10px max(12px, calc((100% - 640px) / 2));
   background: linear-gradient(var(--panel-top), var(--panel-bottom));
   border-top: 1px solid var(--line);
 }
-/* Lets the hidden attribute win over the display set above */
-.nav[hidden] { display: none; }
-.nav button,
-#lock,
-#present,
-#present-current,
-#reset,
-#export {
+
+.nav[hidden] {
+  display: none;
+}
+
+.nav button {
   min-width: 96px;
-  min-height: 40px; /* Big enough to hit with a thumb */
+  min-height: 40px;
   padding: 0 12px;
   font: inherit;
   color: var(--ink);
-  background: linear-gradient(#fff, var(--panel-bottom));
+  background: linear-gradient(var(--slide), var(--panel-bottom));
   border: 1px solid var(--line);
   border-radius: 4px;
   cursor: pointer;
-  touch-action: manipulation; /* Stops double-tap zoom swallowing quick taps */
+  touch-action: manipulation;
 }
-/* Hover only where there is a real pointer, so a tap on a phone doesn't leave the button stuck gold */
+
 @media (hover: hover) {
-  .nav button:hover:not(:disabled),
-  #lock:hover,
-  #present:hover,
-  #present-current:hover,
-  #export:hover:not(:disabled),
-  #reset:hover:not(:disabled) {
+  .nav button:hover:not(:disabled) {
     background: linear-gradient(var(--hot-top), var(--hot-bottom));
     border-color: var(--hot-line);
   }
 }
-/* Pressed state, so taps on a phone get feedback too */
-.nav button:active:not(:disabled),
-#lock:active,
-#present:active,
-#present-current:active,
-#export:active:not(:disabled),
-#reset:active:not(:disabled) {
+
+.nav button:active:not(:disabled) {
   background: linear-gradient(var(--hot-bottom), var(--hot-top));
   border-color: var(--hot-line);
 }
-/* Gold flash on each press, added by script.js so it still plays when the button turns disabled on the first or last slide */
+
 @keyframes flash-gold {
   from, 70% {
     background: linear-gradient(var(--hot-top), var(--hot-bottom));
     border-color: var(--hot-line);
   }
 }
-.nav button.flash { animation: flash-gold 0.2s; }
-/* Desktop-only controls: shown only on desktop (see the desktop class on the page, set in script.js) */
-.desktop-only { display: none; }
-  html.desktop .desktop-only { display: block; }
-  html.desktop .desktop-only[hidden] { display: none; } /* Until script.js is ready */
 
-#reset:disabled,
-#export:disabled { color: var(--ink-faint); cursor: default; } /* Greyed out while the slides are locked */
-/* Lock held down, in the same gold as a pressed button */
-#lock[aria-pressed="true"] {
-  background: linear-gradient(var(--hot-bottom), var(--hot-top));
-  border-color: var(--hot-line);
+.nav button.flash {
+  animation: flash-gold 0.2s;
 }
 
-/* The toolbar and slide list only exist on desktop */
-.toolbar,
-.sidebar { display: none; }
-
-/* Desktop layout, like PowerPoint: buttons along the top left, small pictures of the slides down the left, the open slide in the middle */
-/* The bank, its tabs, the Previous and Next bar and Clippy are left out, the slide list does their job */
-  html.desktop body {
-    display: grid;
-    grid-template-columns: 210px minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    grid-template-areas:
-      "toolbar toolbar"
-      "sidebar dock";
-  }
-  html.desktop #tabs,
-  html.desktop #banks,
-  html.desktop .nav { display: none !important; }
-
-  html.desktop .toolbar {
-    grid-area: toolbar;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 8px 12px;
-    background: linear-gradient(var(--panel-top), var(--panel-bottom));
-    border-bottom: 1px solid var(--line);
-  }
-  html.desktop .toolbar button { min-width: 84px; min-height: 36px; }
-
-  html.desktop .sidebar {
-    grid-area: sidebar;
-    display: block;
-    overflow-y: auto;
-    padding: 10px 8px;
-    background: var(--panel);
-    border-right: 1px solid var(--line);
-  }
-
-  /* The slide fills whatever room is left, as large as fits and still 16 by 9 */
-  html.desktop .dock {
-    grid-area: dock;
-    container-type: size;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 24px;
-  }
-  html.desktop .dock .stage {
-    max-width: none;
-    margin: 0;
-    width: min(100cqw, calc(100cqh * 16 / 9)); /* 16 / 9 is the slide's shape, as in .slide */
-  }
-
-  html.desktop .clippy { display: none !important; } /* Clippy is for phones, the slide list and buttons are enough here */
-
-
-/* One row in the slide list: its number, and a live copy of the slide */
-.slide-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  width: 100%;
-  margin: 0 0 6px;
-  padding: 6px;
-  font: inherit;
-  font-size: 12px;
-  color: var(--ink);
-  text-align: left;
-  background: transparent;
-  border: 2px solid transparent;
-  border-radius: 3px;
-  cursor: pointer;
-}
-.slide-item .num {
-  flex: none;
-  width: 14px;
-  padding-top: 2px;
-  text-align: right;
-}
-.slide-item:hover { border-color: var(--line); }
-/* The slide that is open, outlined in gold like PowerPoint's selected slide */
-.slide-item[aria-current="true"] {
-  background: var(--hot-top);
-  border-color: var(--hot-line);
-}
-.slide-thumb {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  aspect-ratio: 16 / 9; /* Keep in step with .slide */
-  overflow: hidden;
-  isolation: isolate;
-  background: #fff center / cover no-repeat;
-  border: 1px solid var(--line);
-}
-/* Shapes in the small copy, placed with the same percentages as the real slide so they shrink with it */
-.tpiece {
-  position: absolute;
-  height: auto;
-  pointer-events: none;
-  user-select: none;
-}
-
-/* Full screen, started by Present: just the slide, as large as fits, on black */
-.dock:fullscreen {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  background: #000;
-}
-.dock:fullscreen .stage {
-  max-width: none;
-  width: min(100vw, calc(100vh * 16 / 9)); /* 16 / 9 is the slide's shape, as in .slide */
-  margin: 0;
-}
-.dock:fullscreen .slide {
-  border: 0;
-  box-shadow: none;
-}/* While locked, nothing on the slide or in the bank looks grabbable */
-body.frozen .piece,
-body.frozen .thumb { cursor: default; }
-/* Slide title and number, shortened with an ellipsis if a long title won't fit between the buttons */
 #caption {
   flex: 1;
   min-width: 0;
@@ -551,13 +223,12 @@ body.frozen .thumb { cursor: default; }
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Greyed out on the first and last slide */
+
 .nav button:disabled {
   color: var(--ink-faint);
   cursor: default;
 }
 
-/* Grid of bank slots, fits as many columns as the width allows */
 .bank {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
@@ -566,61 +237,52 @@ body.frozen .thumb { cursor: default; }
   margin: 0 auto;
   padding: 4px 12px 16px;
 }
-/* Lets the hidden attribute win over the display set above */
-.bank[hidden] { display: none; }
 
-/* Dashed square that stays put, so you can see what has been used */
+.bank[hidden] {
+  display: none;
+}
+
 .slot {
   aspect-ratio: 1;
   position: relative;
   border: 1px dashed var(--line);
   border-radius: 4px;
 }
-/* Lighter border while its sticker is on the slide */
-.slot.empty { border-color: var(--line-faint); }
 
-/* Sticker copy in the bank */
+.slot.empty {
+  border-color: var(--line-faint);
+}
+
 .thumb {
-  position: absolute; /* A fixed box with the image fitted inside, so tall or wide images can't stretch the slot */
+  position: absolute;
   inset: 10%;
   width: 80%;
   height: 80%;
   object-fit: contain;
   cursor: grab;
-  touch-action: pan-y; /* Swiping up and down scrolls the bank instead of picking up */
+  touch-action: pan-y;
 }
-/* Faded copy shows what is on the slide, press and hold it to take it off */
-.slot.empty .thumb {
+
+.slot.empty
+.thumb {
   opacity: 0.2;
   cursor: default;
 }
-/* Dim the bank copy while its sticker is being carried, and outline its slot in gold like PowerPoint's selected thumbnail */
-.slot.lifted { border-color: var(--hot-line); }
-.slot.lifted .thumb { opacity: 0.3; }
 
-/* Copy of the sticker that follows the finger while being carried */
-.ghost {
-  position: fixed;
-  z-index: 100; /* Above everything */
-  height: auto;
-  transform: translate(-50%, -50%); /* Centred under the finger */
-  pointer-events: none; /* Never blocks the drop onto the slide */
-  opacity: 0.9;
+.slot.lifted {
+  border-color: var(--hot-line);
 }
 
-/* The two present buttons carry a small easel icon beside the words, desktop only like the rest */
-  html.desktop #present:not([hidden]),
+.slot.lifted
+.thumb {
+  opacity: 0.3;
+}
 
-  html.desktop #present-current:not([hidden]),
-
-  html.desktop #export:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
-
-#present svg,
-#present-current svg,
-#export svg { width: 20px; height: 20px; flex: none; }
-#present svg,
-#present-current svg { color: #c43e1c; }
-/* Icon-only buttons are narrower than the word buttons */
-#present,
-#present-current,
-#export { min-width: 48px; }
+.ghost {
+  position: fixed;
+  z-index: 100;
+  height: auto;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0.9;
+}
