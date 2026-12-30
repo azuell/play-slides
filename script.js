@@ -12,6 +12,7 @@
   const WRITE_MS = 60;          // Time live drag sharing
   const HOLD_MS = 90;           // Time to pick rather than swipe 
   const LONG_PRESS_MS = 600;    // Time holding in bank to remove
+  const IDLE_MS = 30000;        // Remove sticker lock time (30s)
 
   // Threshold
   const HOLD_SLOP = 8;          // How far finger move during press in px
@@ -46,6 +47,7 @@
   let lifted = false;         // Stop bank scrolling mid sticker drag
   let locked = false;         // Slide locking, set from control
   let myColour = "";          // Colour others see when editing sticker
+  let idleTimer = null;       // Counts inactivity time to release sticker
 
   // ----- STICKER BEHAVIOUR -----
 
@@ -226,7 +228,7 @@
       } else {
         stuck.remove();
         if (isActive && selectedId === sticker.id) {
-          selectedId = null;
+          deselect();
         }
       }
     }
@@ -343,6 +345,7 @@
     }
     selectedId = id;
     S.handle.setMyPresence({sticker: id, colour: myColour});
+    stillHere();
     return true;
   }
 
@@ -351,11 +354,25 @@
     if (!selectedId) {
       return;
     }
+    clearTimeout(idleTimer);
     selectedId = null;
     const S = slides[active];
     if (S.handle) {
       S.handle.setMyPresence({sticker: null, colour: myColour});
     }
+  }
+
+  // Restart let go counter
+  function stillHere() {
+    clearTimeout(idleTimer);
+    if (!selectedId) {
+      return;
+    }
+
+    idleTimer = setTimeout(() => {
+      deselect();
+      render(slides[active]);
+    }, IDLE_MS);
   }
 
   // Share dragged stickers live position
@@ -694,6 +711,18 @@
     }
     deselect();
     render(slides[active]);
+  });
+
+  // Movement keeps sticker claim
+  window.addEventListener("pointerdown", stillHere);
+  window.addEventListener("pointermove", stillHere);
+
+  // Page hidden, lose sticker claim
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      deselect();
+      render(slides[active]);
+    }
   });
 
   // Return sticker location, including if in motion
