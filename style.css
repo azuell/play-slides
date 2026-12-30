@@ -297,20 +297,9 @@ body {
   }
 }
 
-.nav button:active:not(:disabled) {
-  background: linear-gradient(var(--hot-bottom), var(--hot-top));
+.nav button.pressed:not(:disabled) {
+  background: linear-gradient(var(--hot-top), var(--hot-bottom));
   border-color: var(--hot-line);
-}
-
-@keyframes flash-gold {
-  from, 70% {
-    background: linear-gradient(var(--hot-top), var(--hot-bottom));
-    border-color: var(--hot-line);
-  }
-}
-
-.nav button.flash {
-  animation: flash-gold 0.2s;
 }
 
 #caption {

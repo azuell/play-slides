@@ -664,14 +664,16 @@
   prevBtn.addEventListener("click", () => showSlide(active - 1));
   nextBtn.addEventListener("click", () => showSlide(active + 1));
 
-  for (const btn of [prevBtn, nextBtn]) {
-    btn.addEventListener("click", () => {
-      btn.classList.remove("flash");
-      void btn.offsetWidth;
-      btn.classList.add("flash");
-    });
-    btn.addEventListener("animationend", () => btn.classList.remove("flash"));
-  }
+  // Gold while pressed, from finger or mouse down until it lifts
+for (const btn of [prevBtn, nextBtn]) {
+  btn.addEventListener("pointerdown", () => btn.classList.add("pressed"));
+}
+const unpress = () => {
+  prevBtn.classList.remove("pressed");
+  nextBtn.classList.remove("pressed");
+};
+window.addEventListener("pointerup", unpress);
+window.addEventListener("pointercancel", unpress);
 
   // ----- PLAY HTML -----
   
