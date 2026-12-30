@@ -566,6 +566,12 @@
     const {stuck} = S.parts[id];
     const rect = S.el.getBoundingClientRect();
 
+    // Pointer limits
+    const minX = Math.min(rect.left, e.clientX);
+    const maxX = Math.max(rect.right, e.clientX);
+    const minY = Math.min(rect.top, e.clientY);
+    const maxY = Math.max(rect.bottom, e.clientY);
+
     // Starting size
     const w0 = (start.w || widthOf(stuck) / 100) * rect.width;
     const h0 = (start.h || (start.w || widthOf(stuck) / 100) * SLIDE_RATIO / aspectOf(stuck)) * rect.height;
@@ -584,8 +590,8 @@
 
     dragSticker(e, S, id, start, record, (ev) => {
       // Keep pointer within slide
-      const px = clamp(ev.clientX, rect.left, rect.right);
-      const py = clamp(ev.clientY, rect.top, rect.bottom);
+      const px = clamp(ev.clientX, minX, maxX);
+      const py = clamp(ev.clientY, minY, maxY);
 
       const dx = px - ax;
       const dy = py - ay;
