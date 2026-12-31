@@ -3,6 +3,8 @@
 
 (() => {
 
+  //#region SETTINGS --------------------
+
   // Sizing
   const SIZE = 22;              // Sticker size as % of slide width
   const MIN_SIZE = 15;          // Smallest sticker size
@@ -26,7 +28,10 @@
     sw: [-1, 1],   s: [0, 1],   se: [1, 1],
   };
 
-  // Page elements
+  //#endregion
+
+  //#region PAGE ELEMENTS --------------------
+
   const canvas = document.getElementById("canvas");
   const overlay = document.getElementById("overlay");
   const banks = document.getElementById("banks");
@@ -37,33 +42,6 @@
   const caption = document.getElementById("caption");
   const settingsEl = document.getElementById("settings");
   const colourInput = document.getElementById("colour");
-
-  // State management
-  let slides = [];
-  let active = 0;             // Current slide
-  let selectedId = null;      // Currently selected sticker
-  let drag = null;            // Mid drag position
-  let lastWrite = 0;          // When dragging 
-  let lifted = false;         // Stop bank scrolling mid sticker drag
-  let locked = false;         // Slide locking, set from control
-  let myColour = "";          // Colour others see when editing sticker
-  let idleTimer = null;       // Counts inactivity time to release sticker
-
-  // ----- STICKER BEHAVIOUR -----
-
-  // Stop page scrolling when sticker dragged
-  window.addEventListener(
-    "touchmove",
-    (ev) => {
-      if (lifted && ev.cancelable) {
-        ev.preventDefault();
-      }
-    },
-    {passive: false}
-  )
-
-  // Ensure sticker position on slide
-  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 
   // Currently selected sticker outline box
   const selection = document.createElement("div");
@@ -85,7 +63,123 @@
   selection.append(rotateHandle);
   rotateHandle.addEventListener("pointerdown", startRotate);
 
-  // ----- SLIDE -----
+  //#endregion
+
+  //#region STATE --------------------
+
+  let slides = [];
+  let active = 0;             // Current slide
+  let selectedId = null;      // Currently selected sticker
+  let drag = null;            // Mid drag position
+  let lastWrite = 0;          // When dragging 
+  let lifted = false;         // Stop bank scrolling mid sticker drag
+  let locked = false;         // Slide locking, set from control
+  let myColour = "";          // Colour others see when editing sticker
+  let idleTimer = null;       // Counts inactivity time to release sticker
+
+  //#endregion
+
+  //#region HELPERS --------------------
+
+  // Ensure sticker position on slide
+  function clamp(n, lo, hi) {
+    return Math.min(hi, Math.max(lo, n));
+  }
+
+  // Sticker aspect ratio
+  function aspectOf(sticker) {
+    const loaded = sticker.naturalWidth && sticker.naturalHeight;
+    if (loaded) {
+      return sticker.naturalWidth / sticker.naturalHeight;
+    } else {
+      // Not loaded yet, treat as square
+      return 1; 
+    }
+  }
+
+  // Sticker width as % of slide width
+  function widthOf(sticker) {
+    return Math.min(SIZE, (100 / SLIDE_RATIO) * aspectOf(sticker));
+  }
+
+  // Colour inputs 
+  function toHex(colour) {
+    const ctx = document.createElement("canvas").getContext("2d");
+    ctx.fillStyle = colour;
+    return ctx.fillStyle;
+  }
+
+  //#endregion
+
+  //#region STICKER RECORDS --------------------
+
+  // Return sticker location, including if in motion
+  function recordFor(S, id) {
+    const dragging = drag && drag.slide === S && drag.id === id;
+    if (dragging) {
+      return drag.record;
+    }
+    return S.current.stickers[id];
+  }
+
+  // Find top layer
+  function topZ(S) {
+    let top = 0;
+    for (const record of Object.values(S.current.stickers)) {
+      if (record && record.on && record.z > top) {
+        top = record.z;
+      }
+    }
+    return top;
+  }
+
+  // Move element to record
+  function placeAt(el, record, stuck) {
+    const w = record.w || widthOf(stuck) / 100;
+    const h = record.h || (w * SLIDE_RATIO) / aspectOf(stuck);
+    const rot = record.rot || 0;
+    el.style.left = record.x * 100 + "%";
+    el.style.top = record.y * 100 + "%";
+    el.style.width = w * 100 + "%";
+    el.style.height = h * 100 + "%";
+    el.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
+  }
+
+  //#endregion
+
+  //#region SHARING --------------------
+
+  // Show change instantly
+  function write(S, id, record) {
+    const next = {...record};
+    S.current = {...S.current, stickers: {...S.current.stickers, [id]: next}};
+    S.handle.setData((draft) => {
+      draft.stickers[id] = {...next};
+    });
+  }
+
+  // Share dragged stickers live position
+  function flush(force) {
+    // Check anything to update
+    if (!drag || !drag.dirty) {
+      return;
+    }
+
+    const now = performance.now();
+    
+    // Ensure not too soon to update
+    if (!force && now - lastWrite < WRITE_MS) {
+      return;
+    }
+
+    lastWrite = now;
+    write(drag.slide, drag.id, drag.record);
+    drag.dirty = false;
+  }
+
+  //#endregion
+
+  //#region SLIDES --------------------
 
   // Create slide with blank canvas, bank of tabs
   function buildSlide(folder, {title, files, background}) {
@@ -249,21 +343,12 @@
 
   }
 
-  // Show change instantly
-  function write(S, id, record) {
-    const next = {...record};
-    S.current = {...S.current, stickers: {...S.current.stickers, [id]: next}};
-    S.handle.setData((draft) => {
-      draft.stickers[id] = {...next};
-    });
-  }
+  //#endregion
 
-  slides = Object.entries(SLIDES).map(([folder, slide]) => buildSlide(folder, slide));
-
-  // ----- TAB -----
+  //#region TABS --------------------
 
   // Build one button per tab
-  function buildTabs(S){
+  function buildTabs(S) {
     const buttons = S.tabNames.map((name, t) => {
       // Tab button
       const btn = document.createElement("button");
@@ -271,7 +356,7 @@
       btn.className = "tab";
 
       // Tab icon
-      const iconName = name.toLowerCase().replace(/\s+/g, "");
+      // const iconName = name.toLowerCase().replace(/\s+/g, "");
       const img = document.createElement("img");
       img.className = "tab-icon";
       img.src = "tab-icons/placeholder.png"; //`tab-icons/icon_${encodeURIComponent(iconName)}.png`;
@@ -320,22 +405,13 @@
     });
   }
 
-  // ----- STICKER -----
+  //#endregion
 
-  // Sticker aspect ratio
-  function aspectOf(sticker) {
-    const loaded = sticker.naturalWidth && sticker.naturalHeight;
-    if (loaded) {
-      return sticker.naturalWidth / sticker.naturalHeight;
-    } else {
-      // Not loaded yet, treat as square
-      return 1; 
-    }
-  }
+  //#region MULTIPLAYER CLAIMS --------------------
 
-  // Sticker width as % of slide width
-  function widthOf(sticker) {
-    return Math.min(SIZE, (100 / SLIDE_RATIO) * aspectOf(sticker));
+  // Whos editing a sticker
+  function editorOf(S, id) {
+    return S.everyone.find((person) => !person.isMe && person.presence && person.presence.sticker === id);
   }
 
   // Pick up sticker
@@ -372,24 +448,9 @@
     }, IDLE_MS);
   }
 
-  // Share dragged stickers live position
-  function flush(force) {
-    // Check anything to update
-    if (!drag || !drag.dirty) {
-      return;
-    }
+  //#endregion
 
-    const now = performance.now();
-    
-    // Ensure not too soon to update
-    if (!force && now - lastWrite < WRITE_MS) {
-      return;
-    }
-
-    lastWrite = now;
-    write(drag.slide, drag.id, drag.record);
-    drag.dirty = false;
-  }
+  //#region TRACKING --------------------
 
   // Follow drag event
   function track(startEvent, {move, end}) {
@@ -422,42 +483,6 @@
     return stop;
   }
 
-  // Remove sticker from slide
-  function returnToBank(S, id) {
-    if (editorOf(S, id)) {
-      return;
-    }
-
-    if (selectedId === id) {
-      deselect();
-    }
-
-    write(S, id, {on: false});
-    render(S);
-  }
-
-  // Press sticker in bank
-  function startBankDrag(e, S, sticker) {
-    if (locked) {
-      return;
-    }
-
-    if (e.button > 0) {
-      return;
-    }
-    const record = S.current.stickers[sticker.id];
-    if (record && record.on) {
-      holdThen(e, LONG_PRESS_MS, () => returnToBank(S, sticker.id));
-      return;
-    }
-    if (e.pointerType !== "touch") {
-      e.preventDefault();
-      liftFromBank(e, e, S, sticker);
-      return;
-    }
-    holdThen(e, HOLD_MS, (latest) => liftFromBank(e, latest, S, sticker));
-  }
-
   // Ensure deliberate hold (not swipe or tap)
   function holdThen(e, ms, action) {
     let latest = e;
@@ -481,6 +506,32 @@
       },
       end: cancel,
     });
+  }
+
+  //#endregion
+
+  //#region BANK --------------------
+
+  // Press sticker in bank
+  function startBankDrag(e, S, sticker) {
+    if (locked) {
+      return;
+    }
+
+    if (e.button > 0) {
+      return;
+    }
+    const record = S.current.stickers[sticker.id];
+    if (record && record.on) {
+      holdThen(e, LONG_PRESS_MS, () => returnToBank(S, sticker.id));
+      return;
+    }
+    if (e.pointerType !== "touch") {
+      e.preventDefault();
+      liftFromBank(e, e, S, sticker);
+      return;
+    }
+    holdThen(e, HOLD_MS, (latest) => liftFromBank(e, latest, S, sticker));
   }
 
   // Grab sticker from bank to place on slide
@@ -523,7 +574,7 @@
         }
 
         // Place in slide
-        const w = widthOf(thumb) /100;
+        const w = widthOf(thumb) / 100;
         write(S, sticker.id, {
           on: true,
           x: clamp((ev.clientX - rect.left) / rect.width, 0, 1),
@@ -534,7 +585,7 @@
           rot: 0,
         });
 
-        if(S === slides[active]) {
+        if (S === slides[active]) {
           select(S, sticker.id);
         }
 
@@ -542,6 +593,24 @@
       },
     });
   }
+
+  // Remove sticker from slide
+  function returnToBank(S, id) {
+    if (editorOf(S, id)) {
+      return;
+    }
+
+    if (selectedId === id) {
+      deselect();
+    }
+
+    write(S, id, {on: false});
+    render(S);
+  }
+
+  //#endregion
+
+  //#region STICKER EDITING --------------------
 
   // Handles sticker dragging movement
   function dragSticker(e, S, id, start, record, apply) {
@@ -585,7 +654,7 @@
     // Check no one else editing it
     if (!select(S, id)) {
       return;
-    };
+    }
 
     // Set up outline for drag
     const rect = S.el.getBoundingClientRect();
@@ -626,8 +695,8 @@
 
     dragSticker(e, S, id, start, record, (ev) => {
       const a = Math.atan2(ev.clientY - cy, ev.clientX - cx);
-      record.rot = (start.rot || 0) + ((a- a0) * 180) / Math.PI;
-    })
+      record.rot = (start.rot || 0) + ((a - a0) * 180) / Math.PI;
+    });
   }
 
   // Resize selected sticker
@@ -701,6 +770,71 @@
     });
   }
 
+  //#endregion
+
+  //#region PLAY HTML --------------------
+
+  // Connect each slide to shared data
+  function registerSlides(playhtml) {
+    for (const S of slides) {
+      S.handle = playhtml.register(S.el, {
+        defaultData: {stickers: {}},
+        defaultPresence: {sticker: null, colour: null},
+        update: ({data, everyone}) => {
+          S.current = data && data.stickers ? {stickers: data.stickers} : {stickers: {}};
+          S.everyone = everyone || [];
+          render(S);
+        },
+      });
+    }
+  }
+
+  // Player colours
+  function setupColour(playhtml) {
+    myColour = toHex(playhtml.people.me.color);
+    colourInput.value = myColour;
+
+    colourInput.addEventListener("change", () => {
+      myColour = colourInput.value;
+      playhtml.people.me.color = myColour;
+
+      // Already editing something
+      if (selectedId) {
+        slides[active].handle.setMyPresence({sticker: selectedId, colour: myColour});
+      }
+    });
+  }
+
+  // Control page lock
+  function setupLock(playhtml) {
+    const lock = playhtml.createPageData("lock", {locked: false});
+    const applyLock = (data) => {
+      locked = data.locked;
+      document.body.classList.toggle("locked", locked);
+      if (locked) {
+        deselect();
+        render(slides[active]);
+      }
+    };
+    applyLock(lock.getData());
+    lock.onUpdate(applyLock);
+  }
+
+  //#endregion
+
+  //#region PAGE EVENTS --------------------
+
+  // Stop page scrolling when sticker dragged
+  window.addEventListener(
+    "touchmove",
+    (ev) => {
+      if (lifted && ev.cancelable) {
+        ev.preventDefault();
+      }
+    },
+    {passive: false}
+  );
+
   // Remove outline when pressed elsewhere
   document.addEventListener("pointerdown", (e) => {
     if (!selectedId || e.target.closest(".stuck, .selection")) {
@@ -726,51 +860,9 @@
     render(slides[active]);
   });
 
-  // Return sticker location, including if in motion
-  function recordFor(S, id) {
-    const dragging = drag && drag.slide === S && drag.id === id;
-    if (dragging) {
-      return drag.record;
-    }
-    return S.current.stickers[id];
-  }
+  //#endregion
 
-  // Find top layer
-  function topZ(S) {
-    let top = 0;
-    for (const record of Object.values(S.current.stickers)) {
-      if (record && record.on && record.z > top) top = record.z;
-    }
-    return top;
-  }
-
-  // Move element to record
-  function placeAt(el, record, stuck) {
-    const w = record.w || widthOf(stuck) / 100;
-    const h = record.h || (w * SLIDE_RATIO) / aspectOf(stuck);
-    const rot = record.rot || 0;
-    el.style.left = record.x * 100 + "%";
-    el.style.top = record.y * 100 + "%";
-    el.style.width = w * 100 + "%";
-    el.style.height = h * 100 + "%";
-    el.style.transform = `translate(-50%, -50%) rotate(${rot}deg)`;
-  }
-
-  // ----- MULTIPLAYER -----
-
-  // Whos editing a sticker
-  function editorOf(S, id) {
-    return S.everyone.find((person) => !person.isMe && person.presence && person.presence.sticker === id);
-  }
-
-  // Colour inputs 
-  function toHex(colour) {
-    const ctx = document.createElement("canvas").getContext("2d");
-    ctx.fillStyle = colour;
-    return ctx.fillStyle;
-  }
-
-  // ----- NAVIGATION ----
+  //#region NAVIGATION --------------------
 
   prevBtn.addEventListener("click", () => showSlide(active - 1));
   nextBtn.addEventListener("click", () => showSlide(active + 1));
@@ -786,53 +878,25 @@
   window.addEventListener("pointerup", unpress);
   window.addEventListener("pointercancel", unpress);
 
-  // ----- PLAY HTML -----
-  
-  import("https://unpkg.com/playhtml@latest").then(async ({playhtml}) => {
-    for (const S of slides) {
-      S.handle = playhtml.register(S.el, {
-        defaultData: {stickers: {}},
-        defaultPresence: {sticker: null, colour: null},
-        update: ({data, everyone}) => {
-          S.current = data && data.stickers ? {stickers: data.stickers} : {stickers: {}};
-          S.everyone = everyone || [];
-          render(S);
-        },
-      });
-    }
+  //#endregion
 
+  //#region START --------------------
+
+  slides = Object.entries(SLIDES).map(([folder, slide]) => buildSlide(folder, slide));
+
+  import("https://unpkg.com/playhtml@latest").then(async ({playhtml}) => {
+    registerSlides(playhtml);
     playhtml.init({room: "play-slides"});
     await playhtml.ready;
 
-    // Your colour
-    myColour = toHex(playhtml.people.me.color);
-    colourInput.value = myColour;
-
-    colourInput.addEventListener("change", () => {
-      myColour = colourInput.value;
-      playhtml.people.me.color = myColour;
-
-      // Already editing something
-      if (selectedId) {
-        slides[active].handle.setMyPresence({sticker: selectedId, colour: myColour});
-      }
-    });
-
-    const lock = playhtml.createPageData("lock", {locked: false});
-    const applyLock = (data) => {
-      locked = data.locked;
-      document.body.classList.toggle("locked", locked);
-      if (locked) {
-        deselect();
-        render(slides[active]);
-      }
-    };
-    applyLock(lock.getData());
-    lock.onUpdate(applyLock);
+    setupColour(playhtml);
+    setupLock(playhtml);
 
     nav.hidden = false;
     tabsEl.hidden = false;
     showSlide(0);
   });
+
+  //#endregion
 
 })();
