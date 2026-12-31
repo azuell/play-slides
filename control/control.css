@@ -1,0 +1,19 @@
+/*
+azuell 2026
+Control page
+*/
+
+/* #region CONTROL PAGE -------------------- */
+
+.control-page {
+  justify-content: center;
+  align-items: center;
+}
+
+.control-page .nav {
+  padding: 10px;
+  background: none;
+  border: 0;
+}
+
+/* #endregion */
