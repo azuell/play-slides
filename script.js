@@ -42,6 +42,8 @@
   const caption = document.getElementById("caption");
   const settingsEl = document.getElementById("settings");
   const colourInput = document.getElementById("colour");
+  const clippy = document.getElementById("clippy");
+  const speech = document.getElementById("speech");
 
   // Currently selected sticker outline box
   const selection = document.createElement("div");
@@ -182,11 +184,12 @@
   //#region SLIDES --------------------
 
   // Create slide with blank canvas, bank of tabs
-  function buildSlide(folder, {title, files, background}) {
+  function buildSlide(folder, {title, files, background, tip}) {
     const groups = Array.isArray(files) ? {[title]: files} : files;
     const S = {
       folder,
       title,
+      tip,
       tabNames: [...Object.keys(groups), SETTINGS],
       tab: 0, // Currently open tab
       stickers: Object.values(groups).flatMap((list, tab) =>
@@ -263,6 +266,7 @@
       S.el.hidden = n !== active;
       S.bankEl.hidden = n !== active;
     });
+    speech.textContent = slides[active].tip;
     caption.textContent = `${slides[active].title} (${active + 1}/${slides.length})`;
     prevBtn.disabled = active === 0;
     nextBtn.disabled = active === slides.length - 1;
@@ -892,6 +896,7 @@
     setupColour(playhtml);
     setupLock(playhtml);
 
+    clippy.hidden = false;
     nav.hidden = false;
     tabsEl.hidden = false;
     showSlide(0);
