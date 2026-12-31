@@ -186,6 +186,7 @@
   // Create slide with blank canvas, bank of tabs
   function buildSlide(folder, {title, files, background, tip}) {
     const groups = Array.isArray(files) ? {[title]: files} : files;
+    const seen = {};
     const S = {
       folder,
       title,
@@ -193,11 +194,15 @@
       tabNames: [...Object.keys(groups), SETTINGS],
       tab: 0, // Currently open tab
       stickers: Object.values(groups).flatMap((list, tab) =>
-        list.map((file) => ({
-          id: `${folder}/${file}`,
-          src: `stickers/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`,
-          tab,
-        }))
+        list.map((file) => {
+          seen[file] = (seen[file] || 0) + 1;
+          const copy = seen[file] > 1 ? `#${seen[file]}` : "";
+          return {
+            id: `${folder}/${file}${copy}`,
+            src: `stickers/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`,
+            tab,
+          };
+        })
       ),
       parts: {},
       current: {stickers: {}},
