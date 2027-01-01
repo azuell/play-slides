@@ -42,9 +42,7 @@
   const caption = document.getElementById("caption");
   const settingsEl = document.getElementById("settings");
   const colourInput = document.getElementById("colour");
-  const clippy = document.getElementById("clippy");
-  const speech = document.getElementById("speech");
-
+  
   // Currently selected sticker outline box
   const selection = document.createElement("div");
   selection.className = "selection";
@@ -271,7 +269,7 @@
       S.el.hidden = n !== active;
       S.bankEl.hidden = n !== active;
     });
-    speech.textContent = slides[active].tip;
+    Clippy.say(slides[active].tip);
     caption.textContent = `${slides[active].title} (${active + 1}/${slides.length})`;
     prevBtn.disabled = active === 0;
     nextBtn.disabled = active === slides.length - 1;
@@ -901,7 +899,7 @@
     setupColour(playhtml);
     setupLock(playhtml);
 
-    clippy.hidden = false;
+    Clippy.show();
     nav.hidden = false;
     tabsEl.hidden = false;
     showSlide(0);

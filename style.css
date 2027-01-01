@@ -407,9 +407,11 @@ body {
 
 .clippy-img {
   flex: none;
-  height: 64px;
-  width: 57px;
-  object-fit: contain;
+  height: 93px;
+  width: 124px;
+  margin: -6px -13px -6px -17px;
+  cursor: pointer;
+  touch-action: manipulation;
 }
 
 .speech {
