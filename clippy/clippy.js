@@ -6,22 +6,71 @@ const Clippy = (() => {
   //#region SETTINGS --------------------
 
   const FOLDER = "clippy/animations/";
+
+  // Duration of one play of each animation, in ms
+  const DURATIONS = {
+    "01-GESTURELEFT": 2950,
+    "02-GESTUREDOWN": 2150,
+    "03-GESTURERIGHT": 3150,
+    "04-GESTUREUP": 2700,
+    "05-IDLEFINGERTAP": 1050,
+    "06-IDLESIDETOSIDE": 5600,
+    "07-IDLEEYEBROWRAISE": 1400,
+    "08-GETARTSY": 4800,
+    "09-LOOKDOWNRIGHT": 1700,
+    "10-LOOKDOWN": 1700,
+    "11-LOOKDOWNLEFT": 1700,
+    "12-LOOKRIGHT": 1700,
+    "13-LOOKLEFT": 1700,
+    "14-HEARING-1": 5300,
+    "15-LOOKUPRIGHT": 1700,
+    "16-LOOKUP": 1700,
+    "17-LOOKUPLEFT": 1700,
+    "18-GETATTENTION": 2550,
+    "19-WAVE": 4800,
+    "20-SAVE": 5430,
+    "21-CONGRATULATE": 4300,
+    "22-PROCESSING": 3700,
+    "23-GOODBYE": 4350,
+    "24-PRINT": 8300,
+    "25-CHECKINGSOMETHING": 6540,
+    "26-EMPTYTRASH": 4900,
+    "27-IDLEROPEPILE": 7400,
+    "28-IDLESNOOZE": 13500,
+    "29-IDLEHEADSCRATCH": 1800,
+    "30-SENDMAIL": 6700,
+    "31-SEARCHING": 8000,
+    "32-THINKING": 4400,
+    "33-WRITING": 8300,
+    "34-EXPLAIN": 1400,
+    "35-RESTPOSE": 0,
+    "36-SHOW": 400,
+    "37-HIDE": 400,
+    "38-GETTECHY": 4400,
+    "39-GETWIZARDY": 4300,
+    "40-ALERT": 2300,
+    "41-IDLEATOM": 4400,
+    "42-GREETING": 4350,
+    "43-IDLE1-1": 7200,
+  };
+
   const REST = "35-RESTPOSE";
-  const BONK = {file: "18-GETATTENTION", ms: 2550};
+  const BONK = "18-GETATTENTION";
   const BONK_PHRASE = "Ow!";
 
   const REST_MIN_MS = 4000;
   const REST_MAX_MS = 10000;
 
+  // Fidget idle animations
   const IDLES = [
-    {file: "05-IDLEFINGERTAP", ms: 1050},
-    {file: "06-IDLESIDETOSIDE", ms: 5600},
-    {file: "07-IDLEEYEBROWRAISE", ms: 1400},
-    {file: "14-HEARING-1", ms: 5300},
-    {file: "27-IDLEROPEPILE", ms: 7400},
-    {file: "28-IDLESNOOZE", ms: 13500},
-    {file: "29-IDLEHEADSCRATCH", ms: 1800},
-    {file: "43-IDLE1-1", ms: 7200}
+    "05-IDLEFINGERTAP",
+    "06-IDLESIDETOSIDE",
+    "07-IDLEEYEBROWRAISE",
+    "14-HEARING-1",
+    "27-IDLEROPEPILE",
+    "28-IDLESNOOZE",
+    "29-IDLEHEADSCRATCH",
+    "43-IDLE1-1",
   ];
 
   //#endregion
@@ -36,7 +85,7 @@ const Clippy = (() => {
 
   //#region STATE --------------------
 
-  let tip = "";           // Current slide tip
+  let tip = {text: ""};           // Current slide tip
   let timer = null;       // Count to Clippys next animation
   let bonking = false;    // Mid bonk flag
   let lastIdle = null;    // Last animation to avoid duplicate back to back
@@ -50,15 +99,26 @@ const Clippy = (() => {
     img.src = FOLDER + file + ".webp";
   }
 
+  // Play an animation once through and queue next action
+  function playOnce(file, then) {
+    clearTimeout(timer);
+    play(file);
+    timer = setTimeout(then, DURATIONS[file]);
+  }
+
   //#endregion
 
   //#region CLIPPY MODES --------------------
 
   // Reset after new tip or bonk
-  function idle() {
+  function idle(withAnimation) {
     bonking = false;
-    speech.textContent = tip;
-    rest();
+    speech.textContent = tip.text;
+    if (withAnimation && tip.animation) {
+      playOnce(tip.animation, rest);
+    } else {
+      rest();
+    }
   }
 
   // Rest
@@ -77,8 +137,7 @@ const Clippy = (() => {
     } while (next === lastIdle && IDLES.length > 1);
     lastIdle = next;
 
-    play(next.file);
-    timer = setTimeout(rest, next.ms);
+    playOnce(next, rest);
   }
 
   // Bonk animation
@@ -88,10 +147,8 @@ const Clippy = (() => {
       return;
     }
     bonking = true;
-    clearTimeout(timer);
-    play(BONK.file);
     speech.textContent = BONK_PHRASE;
-    timer = setTimeout(idle, BONK.ms);
+    playOnce(BONK, idle);
   }
 
   //#endregion
@@ -105,7 +162,10 @@ const Clippy = (() => {
   //#region START --------------------
 
   // Download all animations
-  for (const file of [REST, BONK.file, ...IDLES.map((idle) => idle.file)]) {
+  const tipAnimations = Object.values(SLIDES)
+    .map((slide) => slide.tip && slide.tip.animation)
+    .filter(Boolean);
+  for (const file of new Set([REST, BONK, ...IDLES, ...tipAnimations])) {
     new Image().src = FOLDER + file + ".webp";
   }
 
@@ -114,9 +174,9 @@ const Clippy = (() => {
   // What script.js can use
   return {
     // New slide, new tip
-    say(text) {
-      tip = text;
-      idle();
+    say(line) {
+      tip = typeof line === "string" ? {text: line} : line;
+      idle(true);
     },
 
     // Page ready, release Clippy

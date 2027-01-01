@@ -4,7 +4,7 @@
 const SLIDES = {
   "slide-1": {
     title: "Intro",
-    tip: "Clippy time!",
+    tip: {text: "Hello! I'm Clippy. It's Clippy time! Let's learn how this works.", animation: "34-EXPLAIN"},
     background: "background.jpg",
     files: {
       "Picture": [],
