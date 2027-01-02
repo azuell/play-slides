@@ -42,6 +42,8 @@
   const caption = document.getElementById("caption");
   const settingsEl = document.getElementById("settings");
   const colourInput = document.getElementById("colour");
+  const restartBtn = document.getElementById("restart-tutorial");
+  const confirmRestart = document.getElementById("confirm-restart");
   
   // Currently selected sticker outline box
   const selection = document.createElement("div");
@@ -292,7 +294,7 @@
       const numbered = slides.filter((slide) => !slide.tutorial);
       caption.textContent = `${S.title} (${numbered.indexOf(S) + 1}/${numbered.length})`;
     }
-    
+
     updateNav();
     slides[active].tab = 0;
     banks.scrollTop = 0;
@@ -813,7 +815,7 @@
 
   //#endregion
 
-  //#region TUTORIAL
+  //#region TUTORIAL --------------------
 
   // Tell Clippy something was done
   function done(task) {
@@ -825,6 +827,17 @@
   function updateNav() {
     prevBtn.disabled = active === 0;
     nextBtn.disabled = active === slides.length - 1 || Clippy.waiting();
+  }
+
+  // Restart tutorial
+  function restartTutorial() {
+    const index = slides.findIndex((S) => S.tutorial);
+    if (index === -1) {
+      return;
+    }
+    slides[index].current = {stickers: {}};
+    Clippy.restart();
+    showSlide(index);
   }
 
   //#endregion
@@ -898,6 +911,19 @@
     },
     {passive: false}
   );
+
+  // Restart open confirm menu
+  restartBtn.addEventListener("click", () => {
+    confirmRestart.returnValue = "";
+    confirmRestart.showModal();
+  });
+
+  // Confirmed restart
+  confirmRestart.addEventListener("close", () => {
+    if (confirmRestart.returnValue === "ok") {
+      restartTutorial();
+    }
+  })
 
   // Remove outline when pressed elsewhere
   document.addEventListener("pointerdown", (e) => {

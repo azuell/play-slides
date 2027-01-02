@@ -14,18 +14,44 @@ Communal slide styling
   --line-faint: #b9cde8;
   --ink: #1e395b;
   --ink-faint: #8fa1ba;
-  --select: #5c80b8;
   --hot-top: #fff7d6;
   --hot-bottom: #ffdc7a;
   --hot-line: #e8b94a;
   --slide: #fff;
   --shadow: #1e395b66;
-  --sticker-shadow: #ffffff8c;
   --sticker-outline: #7f7f7f;
   --rotate-handle: #92d050;
   --rotate-handle-outline: #4f8a2a;
   --speech: #ffffe1;
   --speech-line: #000;
+
+  --win-frame: #0831d9;
+  --win-frame-line: #001ca5;
+  --win-title-1: #0997ff;
+  --win-title-2: #0053ee;
+  --win-title-3: #0050ee;
+  --win-title-4: #0066ff;
+  --win-title-5: #003dd7;
+  --win-face: #ece9d8;
+  --win-text: #000;
+  --win-light: #fff;
+  --win-shadow: #00000066;
+  --win-backdrop: #0000001a;
+  --win-close-top: #ef9e8c;
+  --win-close-middle: #e76d52;
+  --win-close-bottom: #d64d29;
+  --win-close-hot-top: #ffb9a3;
+  --win-close-hot-middle: #f0714f;
+  --win-close-hot-bottom: #e0552f;
+  --win-close-line: #fff;
+  --win-button-top: #fff;
+  --win-button-middle: #ecebe6;
+  --win-button-bottom: #d6d0c5;
+  --win-button-line: #003c74;
+  --win-hot-1: #fff0cf;
+  --win-hot-2: #fdd889;
+  --win-hot-3: #fbc761;
+  --win-hot-4: #e5a01a;
 
   --width: 640px;
   --side: max(12px, calc((100% - var(--width)) / 2));
@@ -364,6 +390,9 @@ body {
   max-width: var(--width);
   margin: 0 auto;
   padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
 }
 
 .settings[hidden] {
@@ -385,6 +414,138 @@ body {
   border-radius: 4px;
   background: none;
   cursor: pointer;
+}
+
+#restart-tutorial {
+  min-height: 40px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--ink);
+  background: linear-gradient(var(--slide), var(--panel-bottom));
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+/* #endregion */
+
+/* #region MESSAGE BOX -------------------- */
+
+.msgbox {
+  width: min(420px, calc(100% - 24px));
+  padding: 0 3px 3px;
+  overflow: hidden;
+  background: var(--win-frame);
+  border: 1px solid var(--win-frame-line);
+  border-radius: 8px 8px 0 0;
+  color: var(--win-text);
+  font: 14px Tahoma, "Segoe UI", system-ui, sans-serif;
+  box-shadow: 0 6px 24px var(--win-shadow);
+}
+
+.msgbox::backdrop {
+  background: var(--win-backdrop);
+}
+
+.msgbox-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 -3px;
+  padding: 4px 5px 4px 8px;
+  font: bold 15px "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  color: var(--win-light);
+  text-shadow: 1px 1px 1px var(--win-frame-line);
+  background: linear-gradient(
+    var(--win-title-1),
+    var(--win-title-2) 8%,
+    var(--win-title-3) 40%,
+    var(--win-title-4) 88%,
+    var(--win-title-4) 93%,
+    var(--win-title-5) 96%,
+    var(--win-title-5)
+  );
+}
+
+.msgbox-close {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: bold;
+  line-height: 1;
+  color: var(--win-light);
+  background: linear-gradient(var(--win-close-top), var(--win-close-middle) 50%, var(--win-close-bottom));
+  border: 1px solid var(--win-close-line);
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.msgbox-body {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 20px 10px;
+  background: var(--win-face);
+}
+
+.msgbox-body p {
+  margin: 0;
+  line-height: 1.4;
+}
+
+.msgbox-icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  background: url("alert.png") center / contain no-repeat;
+}
+
+.msgbox-buttons {
+  display: flex;
+  justify-content: center;
+  padding: 6px 12px 14px;
+  background: var(--win-face);
+}
+
+.msgbox-button {
+  min-width: 75px;
+  min-height: 26px;
+  padding: 0 12px;
+  font: inherit;
+  color: var(--win-text);
+  background: linear-gradient(var(--win-button-top), var(--win-button-middle) 86%, var(--win-button-bottom));
+  border: 1px solid var(--win-button-line);
+  border-radius: 3px;
+  appearance: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (hover: hover) {
+  .msgbox-close:hover {
+    background: linear-gradient(var(--win-close-hot-top), var(--win-close-hot-middle) 50%, var(--win-close-hot-bottom));
+  }
+
+  .msgbox-button:hover {
+    box-shadow:
+      inset -1px 1px var(--win-hot-1),
+      inset 1px 2px var(--win-hot-2),
+      inset -2px 2px var(--win-hot-3),
+      inset 2px -2px var(--win-hot-4);
+  }
+}
+
+@media (pointer: coarse) {
+  .msgbox-button {
+    min-height: 44px;
+  }
+
+  .msgbox-close {
+    width: 32px;
+    height: 32px;
+  }
 }
 
 /* #endregion */

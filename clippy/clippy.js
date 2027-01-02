@@ -118,7 +118,7 @@ const Clippy = (() => {
   function idle(withAnimation) {
     bonking = false;
     speech.textContent = tip.text;
-    if (!withAnimation !! !tip.animation) {
+    if (!withAnimation || !tip.animation) {
       rest();
       return;
     }
@@ -206,7 +206,10 @@ const Clippy = (() => {
 
   //#region TUTORIAL
 
-
+  // Reset tutorial progress
+  function restart() {
+    progress.clear();
+  }
 
   //#endregion
 
@@ -224,6 +227,9 @@ const Clippy = (() => {
 
     // Tutorial still going
     waiting,
+
+    // Reset tutorials
+    restart,
 
     // Page ready, release Clippy
     show() {

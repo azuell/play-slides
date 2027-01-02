@@ -30,12 +30,16 @@
         Your colour
         <input type="color" id="colour">
       </label>
+      <div class="setting">
+        Tutorial
+        <button type="button" id="restart-tutorial">Restart</button>
+      </div>
     </div>
   </main>
 
   <!-- Clippy and tippy -->
   <aside class="clippy" id="clippy" hidden>
-    <img class="clippy-img" id="clippy-img" src="clippy/animations/35-RESTPOST.webp" draggable="false">
+    <img class="clippy-img" id="clippy-img" src="clippy/animations/35-RESTPOSE.webp" draggable="false">
     <div class="speech">
       <svg class="speech-tail" viewBox="0 0 14 20" aria-hidden="true">
         <path class="tail-fill" d="M11.5 2L.5 10l11 8h2V2z"/>
@@ -51,6 +55,23 @@
     <span id="caption"></span>
     <button type="button" id="next">Next</button>
   </nav>
+
+  <!-- Are you sure pop up -->
+  <dialog class="msgbox" id="confirm-restart">
+    <form method="dialog">
+      <div class="msgbox-title">
+        Restart Tutorial
+        <button class="msgbox-close" value="cancel">&#x2715;</button>
+      </div>
+      <div class="msgbox-body">
+        <span class="msgbox-icon"></span>
+        <p>Are you sure you want to go back to the tutorial?</p>
+      </div>
+      <div class="msgbox-buttons">
+        <button class="msgbox-button" value="ok" autofocus>OK</button>
+      </div>
+    </form>
+  </dialog>
 
   <script src="slides.js"></script>
   <script src="clippy/clippy.js"></script>
