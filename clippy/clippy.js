@@ -68,7 +68,6 @@ const Clippy = (() => {
     "07-IDLEEYEBROWRAISE",
     "14-HEARING-1",
     "27-IDLEROPEPILE",
-    "28-IDLESNOOZE",
     "29-IDLEHEADSCRATCH",
     "43-IDLE1-1",
   ];
@@ -119,7 +118,7 @@ const Clippy = (() => {
   function idle(withAnimation) {
     bonking = false;
     speech.textContent = tip.text;
-    if (!withAnimation && !tip.animation) {
+    if (!withAnimation !! !tip.animation) {
       rest();
       return;
     }
