@@ -283,7 +283,16 @@
       S.bankEl.hidden = n !== active;
     });
     Clippy.slide(slides[active]);
-    caption.textContent = `${slides[active].title} (${active + 1}/${slides.length})`;
+
+    // Tutorial doesn't show slide count
+    const S = slides[active];
+    if (S.tutorial) {
+      caption.textContent = S.title;
+    } else {
+      const numbered = slides.filter((slide) => !slide.tutorial);
+      caption.textContent = `${S.title} (${numbered.indexOf(S) + 1}/${numbered.length})`;
+    }
+    
     updateNav();
     slides[active].tab = 0;
     banks.scrollTop = 0;
