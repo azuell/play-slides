@@ -92,6 +92,7 @@ const Clippy = (() => {
   let tutorial = null;          // Current slides tutorial
   let step = 0;                 // Current tutorial step
   const progress = new Map();   // Tutorial progress per slide
+  let busyUntil = 0;            // WHen current animation finishes
 
   //#endregion
 
@@ -106,6 +107,7 @@ const Clippy = (() => {
   function playOnce(file, then) {
     clearTimeout(timer);
     play(file);
+    busyUntil = Date.now() + DURATIONS[file];
     timer = setTimeout(then, DURATIONS[file]);
   }
 
@@ -117,17 +119,20 @@ const Clippy = (() => {
   function idle(withAnimation) {
     bonking = false;
     speech.textContent = tip.text;
-    if (withAnimation && tip.animation) {
-      playOnce(tip.animation, rest);
-    } else {
+    if (!withAnimation && !tip.animation) {
       rest();
+      return;
     }
+    clearTimeout(timer);
+    const wait = Math.max(0, busyUntil - Date.now());
+    timer = setTimeout(() => playOnce(tip.animation, rest), wait);
   }
 
   // Rest
   function rest() {
     clearTimeout(timer);
     play(REST);
+    busyUntil = 0;
     const wait = REST_MIN_MS + Math.random() * (REST_MAX_MS - REST_MIN_MS);
     timer = setTimeout(fidget, wait);
   }
