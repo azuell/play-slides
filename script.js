@@ -109,6 +109,11 @@
     return ctx.fillStyle;
   }
 
+  // Control page lock
+  function frozen(S) {
+    return locked && !S.local;
+  }
+
   //#endregion
 
   //#region STICKER RECORDS --------------------
@@ -153,6 +158,12 @@
   function write(S, id, record) {
     const next = {...record};
     S.current = {...S.current, stickers: {...S.current.stickers, [id]: next}};
+    
+    // Private slide, stay there
+    if (S.local) {
+      return;
+    }
+    
     S.handle.setData((draft) => {
       draft.stickers[id] = {...next};
     });
@@ -182,13 +193,15 @@
   //#region SLIDES --------------------
 
   // Create slide with blank canvas, bank of tabs
-  function buildSlide(folder, {title, files, background, tip}) {
+  function buildSlide(folder, {title, files, background, tip, tutorial}) {
     const groups = Array.isArray(files) ? {[title]: files} : files;
     const seen = {};
     const S = {
       folder,
       title,
       tip,
+      local: Boolean(tutorial),
+      tutorial,
       tabNames: [...Object.keys(groups), SETTINGS],
       tab: 0, // Currently open tab
       stickers: Object.values(groups).flatMap((list, tab) =>
@@ -269,10 +282,9 @@
       S.el.hidden = n !== active;
       S.bankEl.hidden = n !== active;
     });
-    Clippy.say(slides[active].tip);
+    Clippy.slide(slides[active]);
     caption.textContent = `${slides[active].title} (${active + 1}/${slides.length})`;
-    prevBtn.disabled = active === 0;
-    nextBtn.disabled = active === slides.length - 1;
+    updateNav();
     slides[active].tab = 0;
     banks.scrollTop = 0;
     buildTabs(slides[active]);
@@ -403,6 +415,9 @@
 
     // Always have settings
     settingsEl.hidden = S.tabNames[index] !== SETTINGS;
+    if (S.tabNames[index] === SETTINGS) {
+      done("settings");
+    }
 
     // Mark only the open tabs tab as selected
     const buttons = [...tabsEl.children];
@@ -427,7 +442,9 @@
       return false;
     }
     selectedId = id;
-    S.handle.setMyPresence({sticker: id, colour: myColour});
+    if (S.handle) {
+      S.handle.setMyPresence({sticker: id, colour: myColour});
+    }
     stillHere();
     return true;
   }
@@ -521,7 +538,7 @@
 
   // Press sticker in bank
   function startBankDrag(e, S, sticker) {
-    if (locked) {
+    if (frozen(S)) {
       return;
     }
 
@@ -591,6 +608,7 @@
           h: (w * SLIDE_RATIO) / aspectOf(thumb),
           rot: 0,
         });
+        done("place");
 
         if (S === slides[active]) {
           select(S, sticker.id);
@@ -612,6 +630,7 @@
     }
 
     write(S, id, {on: false});
+    done("remove");
     render(S);
   }
 
@@ -637,13 +656,19 @@
         flush(true);
         drag = null;
         render(S);
+        if (record.w !== start.w || record.h !== start.h) {
+          done("resize");
+        }
+        if (record.rot !== start.rot) {
+          done("rotate");
+        }
       }
     });
   }
 
   // Press a sticker already on the slide
   function startMove(e, S, id) {
-    if (locked) {
+    if (frozen(S)) {
       return;
     }
 
@@ -679,7 +704,7 @@
 
   // Rotate selected sticker
   function startRotate(e) {
-    if (locked || e.button > 0 || !selectedId) {
+    if (frozen(slides[active]) || e.button > 0 || !selectedId) {
       return;
     }
 
@@ -708,7 +733,7 @@
 
   // Resize selected sticker
   function startResize(e, hx, hy) {
-    if (locked || e.button > 0 || !selectedId) {
+    if (frozen(slides[active]) || e.button > 0 || !selectedId) {
       return;
     }
 
@@ -779,11 +804,32 @@
 
   //#endregion
 
+  //#region TUTORIAL
+
+  // Tell Clippy something was done
+  function done(task) {
+    Clippy.did(task);
+    updateNav();
+  }
+
+  // Navigation, tutorial completion dependant
+  function updateNav() {
+    prevBtn.disabled = active === 0;
+    nextBtn.disabled = active === slides.length - 1 || Clippy.waiting();
+  }
+
+  //#endregion
+
   //#region PLAY HTML --------------------
 
   // Connect each slide to shared data
   function registerSlides(playhtml) {
     for (const S of slides) {
+      // Private slide, don't share
+      if (S.local) {
+        continue;
+      }
+
       S.handle = playhtml.register(S.el, {
         defaultData: {stickers: {}},
         defaultPresence: {sticker: null, colour: null},
@@ -806,9 +852,11 @@
       playhtml.people.me.color = myColour;
 
       // Already editing something
-      if (selectedId) {
-        slides[active].handle.setMyPresence({sticker: selectedId, colour: myColour});
+      const S = slides[active];
+      if (selectedId && S.handle) {
+        S.handle.setMyPresence({sticker: selectedId, colour: myColour});
       }
+      done("colour");
     });
   }
 

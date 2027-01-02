@@ -85,10 +85,13 @@ const Clippy = (() => {
 
   //#region STATE --------------------
 
-  let tip = {text: ""};           // Current slide tip
-  let timer = null;       // Count to Clippys next animation
-  let bonking = false;    // Mid bonk flag
-  let lastIdle = null;    // Last animation to avoid duplicate back to back
+  let tip = {text: ""};         // Current slide tip
+  let timer = null;             // Count to Clippys next animation
+  let bonking = false;          // Mid bonk flag
+  let lastIdle = null;          // Last animation to avoid duplicate back to back
+  let tutorial = null;          // Current slides tutorial
+  let step = 0;                 // Current tutorial step
+  const progress = new Map();   // Tutorial progress per slide
 
   //#endregion
 
@@ -153,6 +156,31 @@ const Clippy = (() => {
 
   //#endregion
 
+  //#region TALKING --------------------
+
+  // Say a line
+  function say(line) {
+    tip = typeof line === "string" ? {text: line} : line;
+    idle(true);
+  }
+
+  // Waiting for tutorial task
+  function waiting() {
+    return Boolean(tutorial && tutorial[step].task);
+  }
+
+  // Completed an action, move on if correct tutorial task
+  function did(task) {
+    if (!waiting() || tutorial[step].task !== task) {
+      return;
+    }
+    step = Math.min(step + 1, tutorial.length - 1);
+    progress.set(tutorial, step);
+    say(tutorial[step]);
+  }
+
+  //#endregion
+
   //#region PAGE EVENTS --------------------
 
   img.addEventListener("click", bonk);
@@ -163,7 +191,8 @@ const Clippy = (() => {
 
   // Download all animations
   const tipAnimations = Object.values(SLIDES)
-    .map((slide) => slide.tip && slide.tip.animation)
+    .flatMap((slide) => [slide.tip, ...(slide.tutorial || [])])
+    .map((line) => line && line.animation)
     .filter(Boolean);
   for (const file of new Set([REST, BONK, ...IDLES, ...tipAnimations])) {
     new Image().src = FOLDER + file + ".webp";
@@ -171,13 +200,26 @@ const Clippy = (() => {
 
   //#endregion
 
+  //#region TUTORIAL
+
+
+
+  //#endregion
+
   // What script.js can use
   return {
-    // New slide, new tip
-    say(line) {
-      tip = typeof line === "string" ? {text: line} : line;
-      idle(true);
+    // New slide, new tip/tutorial
+    slide(S) {
+      tutorial = S.tutorial || null;
+      step = tutorial ? progress.get(tutorial) || 0 : 0;
+      say(tutorial ? tutorial[step] : S.tip);
     },
+
+    // Something happened
+    did,
+
+    // Tutorial still going
+    waiting,
 
     // Page ready, release Clippy
     show() {
